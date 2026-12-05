@@ -185,6 +185,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         .tree-workspace {
           display: grid;
           grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: minmax(0, 1fr);
           position: relative;
           height: var(--grampsjs-chart-height);
           isolation: isolate;
@@ -211,7 +212,9 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
 
         .tree-person {
           position: relative;
+          box-sizing: border-box;
           width: auto;
+          height: 100%;
           max-width: none;
           max-height: none;
           min-width: 0;
@@ -232,10 +235,8 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
 
         .tree-person:modal {
           position: fixed;
-          box-sizing: border-box;
           inset: 0;
           width: 100%;
-          height: 100%;
           border: 0;
           padding-block-end: env(safe-area-inset-bottom);
         }
@@ -791,6 +792,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         </div>
         <div
           class="panel-content ${this._panelFamilyId ? 'family-content' : ''}"
+          tabindex="0"
           @relationship:open-family=${this._openPanelFamily}
         >
           ${this._panelFamilyId

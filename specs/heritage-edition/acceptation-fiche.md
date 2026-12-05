@@ -27,8 +27,10 @@ artifacts:
   de corriger la saisie.
 - Un compte en lecture seule peut consulter les informations autorisées
   et accède à une fiche sans commandes de modification.
-- L’identité reste visible en parcourant une fiche longue. Un raccourci
-  amène la section correspondante en vue et y place le focus clavier.
+- Après sélection d’une personne, une fiche longue défile dans son panneau
+  à la molette et au clavier. L’identité reste visible pendant le défilement.
+  Un raccourci amène la section correspondante en vue et y place le focus
+  clavier.
 - Sur téléphone, la fiche s’ouvre en plein écran. À la fermeture,
   le focus revient à la commande d’ouverture et l’arbre retrouve
   son centrage et son zoom.
@@ -37,6 +39,8 @@ artifacts:
 
 Exécuter les parcours d’enregistrement, d’annulation et de refus de l’API
 sur une fiche de démonstration, puis ouvrir cette fiche en lecture seule.
+Sélectionner une personne dont la fiche dépasse la hauteur du panneau et
+atteindre les dernières sections à la molette et avec les touches de navigation.
 
 ## Signal d’échec
 
