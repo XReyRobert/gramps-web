@@ -12,6 +12,8 @@ artifacts:
     path: test/unit/familyGraph.test.js
   - type: test
     path: test/unit/chartViewport.test.js
+  - type: test
+    path: test/unit/relationshipChart.test.js
 ---
 
 # Déplier et replier les branches de la famille proche
@@ -27,6 +29,10 @@ artifacts:
   déjà ouverte sur une génération. La commande « Déplier toute une branche »,
   suivie du choix d’un chevron, donne accès au même résultat au clavier et au
   toucher, même si la première génération est déjà visible.
+- Tant que Maj est maintenue, les chevrons déjà à l’écran qui permettent un
+  dépliage complet deviennent doubles et pointent dans le sens du dépliage.
+  Leur icône habituelle revient au relâchement ou à la perte de focus de la
+  fenêtre.
 - Replier une branche retire les cartes qui dépendent de son dépliage. Les
   cartes accessibles par une autre branche ouverte restent affichées.
 - Le dépliage et le repliage laissent la carte utilisée au même endroit à

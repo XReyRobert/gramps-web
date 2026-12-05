@@ -57,6 +57,11 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
     this._branchPeople = new Map()
     this._scopeRequest = 0
     this._loadingFullBranch = false
+    this._branchShortcutChanged = event => {
+      if (event.key === 'Shift' || event.type === 'blur') {
+        this._chart.previewFullBranches(Boolean(event.shiftKey))
+      }
+    }
   }
 
   render() {
@@ -74,8 +79,19 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
     this.renderRoot.getElementById('container').append(this._chart.node)
   }
 
+  connectedCallback() {
+    super.connectedCallback()
+    window.addEventListener('keydown', this._branchShortcutChanged, true)
+    window.addEventListener('keyup', this._branchShortcutChanged, true)
+    window.addEventListener('blur', this._branchShortcutChanged)
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback()
+    window.removeEventListener('keydown', this._branchShortcutChanged, true)
+    window.removeEventListener('keyup', this._branchShortcutChanged, true)
+    window.removeEventListener('blur', this._branchShortcutChanged)
+    this._chart.previewFullBranches(false)
     if (this._loadingFullBranch) {
       this._scopeRequest += 1
       this._layoutRequest += 1

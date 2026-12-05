@@ -1,4 +1,9 @@
-import {mdiChevronDoubleDown, mdiChevronDoubleUp} from '@mdi/js'
+import {
+  mdiChevronDoubleDown,
+  mdiChevronDoubleUp,
+  mdiChevronDown,
+  mdiChevronUp,
+} from '@mdi/js'
 
 import {ChartCanvas, place} from './ChartCanvas.js'
 import {cornerRadius, roundedPath, sameX} from './connectors.js'
@@ -8,7 +13,7 @@ import {
   setFamilyInteraction,
 } from './familyMarker.js'
 import {relationshipLayoutDefaults} from './layout/relationshipLayout.js'
-import {enterChartButtons, styleChartButtons} from './chartButton.js'
+import {enterChartButtons} from './chartButton.js'
 import {chartPersonLabel} from './personCard.js'
 import {fireEvent} from '../util.js'
 
@@ -120,6 +125,7 @@ export class RelationshipChart extends ChartCanvas {
     super()
     this._rootHandle = null
     this._shadowHandles = new Set()
+    this._previewFullBranches = false
   }
 
   get boxSize() {
@@ -128,6 +134,15 @@ export class RelationshipChart extends ChartCanvas {
 
   get nodeClass() {
     return 'node'
+  }
+
+  previewFullBranches(enabled) {
+    if (this._previewFullBranches === enabled) return
+    this._previewFullBranches = enabled
+    const candidates = this._nodes
+      .selectAll('.branch-toggle')
+      .filter(branch => branch.canExpandFully && !branch.fullAction)
+    this._drawBranchIcons(candidates)
   }
 
   // Besides the root person's card, the cards of the people with
@@ -340,22 +355,14 @@ export class RelationshipChart extends ChartCanvas {
       .attr('aria-keyshortcuts', ({canExpandFully, fullAction}) =>
         canExpandFully && !fullAction ? 'Shift+Enter Shift+Space' : null
       )
-    const pointsUp = ({direction, mode, fullAction}) =>
-      (direction === 'ancestors') !== Boolean(mode && !fullAction)
-    styleChartButtons(buttons, palette, branch =>
-      pointsUp(branch) ? 'top' : 'bottom'
-    )
-    buttons
-      .filter(({fullAction, mode}) => fullAction || mode === 'full')
-      .select('path')
-      .attr('d', branch =>
-        pointsUp(branch) ? mdiChevronDoubleUp : mdiChevronDoubleDown
-      )
     buttons
       .select('.backdrop')
+      .attr('fill', palette.background)
       .attr('fill-opacity', 1)
       .attr('stroke', palette.link)
+    buttons.select('.shade').attr('fill', palette.triangleHover)
     buttons.select('path').attr('fill', palette.text)
+    this._drawBranchIcons(buttons)
     buttons
       .selectAll('title')
       .data(branch => [branch])
@@ -374,5 +381,19 @@ export class RelationshipChart extends ChartCanvas {
             .node()
       next?.focus({preventScroll: true})
     }
+  }
+
+  _drawBranchIcons(buttons) {
+    buttons.select('path').attr('d', branch => {
+      const {direction, mode, fullAction, canExpandFully} = branch
+      const expandFully =
+        fullAction || (this._previewFullBranches && canExpandFully)
+      const pointsUp =
+        (direction === 'ancestors') !== Boolean(mode && !expandFully)
+      if (expandFully || mode === 'full') {
+        return pointsUp ? mdiChevronDoubleUp : mdiChevronDoubleDown
+      }
+      return pointsUp ? mdiChevronUp : mdiChevronDown
+    })
   }
 }

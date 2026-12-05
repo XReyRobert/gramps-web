@@ -1,6 +1,7 @@
 import {describe, it, expect} from 'vitest'
 import {select} from 'd3-selection'
 import {zoomTransform} from 'd3-zoom'
+import {mdiChevronDoubleDown, mdiChevronDoubleUp, mdiChevronDown} from '@mdi/js'
 import {RelationshipChart} from '../../src/charts/RelationshipChart.js'
 import {layoutRelationships} from '../../src/charts/layout/relationshipLayout.js'
 import {FamilyGraph} from '../../src/charts/model/FamilyGraph.js'
@@ -95,6 +96,47 @@ const click = node =>
   node.dispatchEvent(new MouseEvent('click', {bubbles: true}))
 
 describe('RelationshipChart', () => {
+  it('previews only eligible chevrons in their expansion direction', async () => {
+    const chart = new RelationshipChart()
+    const layout = await layoutRelationships(graph, 'R')
+    layout.branchControls = new Map([
+      [
+        'R',
+        [
+          {direction: 'ancestors', mode: 'one', canExpandFully: true},
+          {direction: 'descendants', canExpand: true, canExpandFully: true},
+        ],
+      ],
+      ['K', [{direction: 'ancestors', mode: 'one', canExpandFully: false}]],
+    ])
+    const options = {
+      ...size,
+      showBranchControls: true,
+      branchLabels: {
+        descendants: name => name,
+        hideAncestors: name => name,
+        shiftHint: label => label,
+      },
+    }
+    chart.update(layout, options)
+    const icons = handle =>
+      [
+        ...nodeWithKey(chart, `person:${handle}`).querySelectorAll(
+          '.branch-toggle path'
+        ),
+      ].map(icon => icon.getAttribute('d'))
+    expect(icons('R')).toEqual([mdiChevronDown, mdiChevronDown])
+
+    chart.previewFullBranches(true)
+    expect(icons('R')).toEqual([mdiChevronDoubleUp, mdiChevronDoubleDown])
+    expect(icons('K')).toEqual([mdiChevronDown])
+
+    chart.update(layout, options)
+    expect(icons('R')).toEqual([mdiChevronDoubleUp, mdiChevronDoubleDown])
+    chart.previewFullBranches(false)
+    expect(icons('R')).toEqual([mdiChevronDown, mdiChevronDown])
+  })
+
   it('draws a card for every person node and highlights the root person', async () => {
     const chart = new RelationshipChart()
     chart.update(await layoutRelationships(graph, 'R'), size)
