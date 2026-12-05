@@ -7,7 +7,7 @@ import {
 } from '../../src/views/treeChartDefinitions.js'
 import {GrampsjsViewTree} from '../../src/views/GrampsjsViewTree.js'
 import {chartNameDisplayFormat} from '../../src/util.js'
-import {TREE_VIEWS} from '../../src/treeDefaults.js'
+import {DEFAULT_TREE_VIEW, TREE_VIEWS} from '../../src/treeDefaults.js'
 
 const rulesOf = url =>
   JSON.parse(decodeURIComponent(/rules=([^&]*)/.exec(url)[1]))
@@ -138,7 +138,7 @@ function deferred() {
 function makeView(settings = {}) {
   const view = new GrampsjsViewTree()
   const apiGet = vi.fn()
-  view.appState = {settings, i18n: {lang: 'en'}, apiGet}
+  view.appState = {settings, i18n: {lang: 'en', strings: {}}, apiGet}
   view.grampsId = 'I1'
   return {view, apiGet}
 }
@@ -147,6 +147,7 @@ describe('GrampsjsViewTree', () => {
   it('fetches again only when the request changes', () => {
     const settings = {}
     const {view, apiGet} = makeView(settings)
+    view._currentTabId = TREE_VIEWS.indexOf('ancestor')
     apiGet.mockReturnValue(new Promise(() => {}))
     view._fetchIfNeeded()
     view._fetchIfNeeded()
@@ -328,7 +329,9 @@ describe('GrampsjsViewTree', () => {
       update()
       view.appState.path = {page: 'tree', pageId: 'pedigree', pageId2: 'I7'}
       update()
-      expect(navs).toEqual([{path: 'tree/ancestor/I7', replace: true}])
+      expect(navs).toEqual([
+        {path: `tree/${DEFAULT_TREE_VIEW}/I7`, replace: true},
+      ])
     })
 
     it('keeps the shown chart and person for a URL without them', () => {
@@ -415,8 +418,12 @@ describe('GrampsjsViewTree', () => {
       const {view, navs, update} = makeRoutedView({})
       update()
       expect(view.grampsId).toBe('')
-      expect(navs).toEqual([{path: 'tree/ancestor', replace: true}])
-      view.appState.path = {page: 'tree', pageId: 'ancestor', pageId2: ''}
+      expect(navs).toEqual([{path: `tree/${DEFAULT_TREE_VIEW}`, replace: true}])
+      view.appState.path = {
+        page: 'tree',
+        pageId: DEFAULT_TREE_VIEW,
+        pageId2: '',
+      }
       view.settings = {homePerson: 'I3'}
       update()
       expect(view.grampsId).toBe('I3')
@@ -429,7 +436,7 @@ describe('GrampsjsViewTree', () => {
     view.willUpdate(new Map())
     view._data = [{handle: 'A'}]
     view._fetchIfNeeded()
-    view._currentTabId = 3
+    view._currentTabId = TREE_VIEWS.indexOf('ancestor')
     view.willUpdate(new Map())
     expect(view._data).toEqual([])
     view._fetchIfNeeded()
@@ -450,13 +457,17 @@ describe('GrampsjsViewTree', () => {
     expect(view._selectedPerson.gramps_id).toBe('I2')
   })
 
-  it('links to the page of the shown person while the selected person is loading', () => {
+  it('opens the displayed person in the side panel while new chart data loads', () => {
     const {view} = makeView()
     view._data = [{gramps_id: 'I1', profile: {name_given: 'Ann'}}]
     view.willUpdate(new Map())
     view.grampsId = 'I2'
     view.willUpdate(new Map())
-    expect(view._selectedPersonPath).toBe('person/I1')
+    const container = document.createElement('div')
+    render(view.renderSelectedPerson(), container)
+    container.querySelector('#selected-person').click()
+    expect(view._panelPersonId).toBe('I1')
+    expect(view.grampsId).toBe('I2')
   })
 
   describe('viewport keys', () => {
@@ -559,6 +570,7 @@ describe('expanded branches', () => {
   // A view of the ancestor chart of R (I1), with R and F (I2)
   function makeBranchView() {
     const {view, apiGet} = makeView()
+    view._currentTabId = TREE_VIEWS.indexOf('ancestor')
     view.willUpdate(new Map())
     view._data = [
       {handle: 'R', gramps_id: 'I1'},

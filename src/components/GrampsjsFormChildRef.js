@@ -16,28 +16,30 @@ class GrampsjsFormChildRef extends GrampsjsObjectForm {
       // hide the switch for the privacy of the reference, where picking a
       // person would make it read as the person's privacy
       noPrivate: {type: Boolean},
+      replaceable: {type: Boolean},
     }
   }
 
   constructor() {
     super()
     this.noPrivate = false
+    this.replaceable = false
   }
 
   // the form edits an existing reference if the data it was opened with
   // already points at a child; determined once, since selecting a person
   // sets `ref` on the data as well
-  #isExistingRef = undefined
+  #initialChild
 
   willUpdate() {
-    if (this.#isExistingRef === undefined) {
-      this.#isExistingRef = Boolean(this.data?.ref)
+    if (this.#initialChild === undefined) {
+      this.#initialChild = this.data?.ref ?? ''
     }
   }
 
   renderForm() {
     return html`
-      ${this.#isExistingRef
+      ${this.#initialChild && !this.replaceable
         ? ''
         : html`
             <grampsjs-form-select-object-list
@@ -45,6 +47,9 @@ class GrampsjsFormChildRef extends GrampsjsObjectForm {
               style="min-height: 300px;"
               objectType="person"
               .appState="${this.appState}"
+              .objectsInitial=${this.#initialChild
+                ? [{handle: this.#initialChild, object_type: 'person'}]
+                : []}
               id="child-select"
               label="${this._('Select')}"
               class="edit"

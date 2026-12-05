@@ -93,6 +93,7 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
       primaryParentFamily: {type: Object},
       otherParentFamilies: {type: Array},
       edit: {type: Boolean},
+      embedded: {type: Boolean},
       personGender: {type: Number},
       personHandle: {type: String},
       dialogContent: {type: Object},
@@ -108,6 +109,7 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
     this.otherParentFamilies = []
     this.primaryParentFamily = {}
     this.edit = false
+    this.embedded = false
     this.personGender = 2
     this.personHandle = ''
     this.dialogContent = ''
@@ -430,7 +432,11 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
   _renderFamilyBtn(grampsId, family) {
     return html` <md-filled-tonal-button
       class="familybtn"
-      href="/family/${grampsId}"
+      href="${this.embedded ? '' : `/family/${grampsId}`}"
+      @click=${() => {
+        if (this.embedded)
+          fireEvent(this, 'relationship:open-family', {grampsId})
+      }}
     >
       <grampsjs-icon
         path="${mdiAccountMultiple}"
@@ -458,7 +464,7 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
             <grampsjs-connected-children
               familyGrampsId="${profile.gramps_id}"
               .profile=${profile?.children || []}
-              .data=${family.child_ref_list}
+              .data=${family?.child_ref_list ?? []}
               .appState="${this.appState}"
               highlightId="${this.grampsId}"
             ></grampsjs-connected-children>

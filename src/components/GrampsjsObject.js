@@ -403,6 +403,7 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
     return {
       data: {type: Object},
       edit: {type: Boolean},
+      embedded: {type: Boolean, reflect: true},
       preview: {type: Boolean},
       actions: {attribute: false},
       dialogContent: {type: String},
@@ -418,6 +419,7 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
     super()
     this.data = {}
     this.edit = false
+    this.embedded = false
     this.preview = false
     this.actions = ''
     this.dialogContent = ''
@@ -517,7 +519,7 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
               <div slot="content">${this.renderToc(false)}</div>
             </md-dialog>
           `}
-      ${this.preview
+      ${this.preview || this.embedded
         ? ''
         : html`<div class="bottom-bar">
             <div class="bottom-bar-content"></div>
@@ -657,6 +659,7 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
           grampsId="${this.data.gramps_id}"
           .appState="${this.appState}"
           ?edit=${this.edit}
+          ?embedded=${this.embedded}
           .familyList=${this.data?.extended?.families || []}
           .parentFamilyList=${this.data?.extended?.parent_families || []}
           .families=${this.data?.profile?.families || []}
@@ -673,6 +676,7 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
             .appState="${this.appState}"
             .data="${[this.data.primary_name, ...this.data.alternate_names]}"
             ?edit=${this.edit}
+            ?embedded=${this.embedded}
           ></grampsjs-names>
         `
       case 'placeNames':
@@ -816,6 +820,7 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
           .profile=${this.data?.profile?.children}
           .extended=${this.data?.extended?.children || []}
           ?edit="${this.edit}"
+          ?embedded=${this.embedded}
         ></grampsjs-children>`
       case 'sourceCitations':
         return html`<grampsjs-view-source-citations

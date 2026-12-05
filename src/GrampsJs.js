@@ -156,6 +156,14 @@ export class GrampsJs extends LitElement {
           min-height: 100dvh;
         }
 
+        .shell.heritage-tree grampsjs-nav-drawer {
+          --grampsjs-drawer-background-color: color-mix(
+            in srgb,
+            var(--md-sys-color-secondary) 10%,
+            var(--md-sys-color-surface)
+          );
+        }
+
         /* the containing block for views that position elements absolutely,
            such as the map's search box and time slider */
         .content {
@@ -554,7 +562,11 @@ export class GrampsJs extends LitElement {
     }
     const drawerMode = this._drawerMode
     return html`
-      <div class="shell">
+      <div
+        class="shell ${this.appState.path.page === 'tree'
+          ? 'heritage-tree'
+          : ''}"
+      >
         <grampsjs-nav-drawer
           .appState="${this.appState}"
           mode="${drawerMode}"

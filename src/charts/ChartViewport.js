@@ -31,6 +31,7 @@ export class ChartViewport {
     this._size = undefined
     this._bounds = undefined
     this._clicked = undefined
+    this._centreHandle = undefined
   }
 
   // The top left corner of the view in viewBox coordinates, where content
@@ -85,7 +86,7 @@ export class ChartViewport {
     ]
     this._size = size
     this._svg.attr('viewBox', [...this._viewStart, ...size])
-    const {transform, keptKey} = this._transformFor(previous, {
+    const placement = this._transformFor(previous, {
       bounds,
       size,
       rootHandle,
@@ -94,6 +95,17 @@ export class ChartViewport {
       fit,
       newLayout,
     })
+    const {keptKey} = placement
+    let {transform} = placement
+    if (
+      this._centreHandle === rootHandle &&
+      this._centreHandle &&
+      this._hasSize()
+    ) {
+      const [x, y] = this._viewCentre()
+      transform = zoomIdentity.translate(x, y).scale(transform.k)
+      this._centreHandle = undefined
+    }
     if (transform !== previous.transform) {
       this._svg.call(this._zoom.transform, transform)
     }
@@ -112,6 +124,15 @@ export class ChartViewport {
         k,
     ]
     return {offset, keptKey}
+  }
+
+  centreWhenShowing(handle, options) {
+    if (handle === this._rootHandle && this._hasSize()) {
+      this._centreHandle = undefined
+      this.centreRoot(options)
+    } else {
+      this._centreHandle = handle
+    }
   }
 
   // Zooms by `factor` around the centre of the view

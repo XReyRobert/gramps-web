@@ -81,7 +81,8 @@ export class GrampsjsViewPerson extends GrampsjsViewObject {
         .actions="${this.renderActions()}"
         .homePersonDetails=${this.homePersonDetails}
         .timelineData=${this._timelineData}
-        ?edit="${this.edit}"
+        ?embedded=${this.embedded}
+        ?edit="${this.edit && this.canEdit}"
         ?canEdit="${this.canEdit}"
       ></grampsjs-person>
     `

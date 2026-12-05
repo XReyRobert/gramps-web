@@ -3,6 +3,8 @@
 import {css, html} from 'lit'
 
 import {mdiPencil} from '@mdi/js'
+import '@material/web/button/filled-tonal-button.js'
+import '@material/web/button/text-button.js'
 import '@material/web/fab/fab.js'
 import '../components/GrampsjsIcon.js'
 
@@ -39,7 +41,10 @@ export class GrampsjsViewObject extends GrampsjsView {
     return [
       super.styles,
       css`
-        :host {
+        :host([embedded]) {
+          display: block;
+          margin: 0;
+          background: transparent;
         }
 
         md-fab {
@@ -54,27 +59,32 @@ export class GrampsjsViewObject extends GrampsjsView {
   static get properties() {
     return {
       grampsId: {type: String},
+      embedded: {type: Boolean, reflect: true},
       edit: {type: Boolean},
       editDialogContent: {type: String},
       _data: {type: Object},
       _className: {type: String},
       _saveButton: {type: Boolean},
+      _embeddedError: {state: true},
     }
   }
 
   constructor() {
     super()
+    this.embedded = false
     this.edit = false
     this.editDialogContent = ''
     this._data = {}
     this._className = ''
     this._saveButton = false
+    this._embeddedError = ''
     this._boundDisableEditMode = this._disableEditMode.bind(this)
     this._boundDeleteSelf = this._deleteSelf.bind(this)
     this._boundCheckDelete = this._checkDelete.bind(this)
     this._boundToggleEditMode = this._toggleEditMode.bind(this)
     // Reuse one function reference so disconnectedCallback can release it.
     this._boundHandleEditAction = this.handleEditAction.bind(this)
+    this._boundHandleEmbeddedError = this._handleEmbeddedError.bind(this)
     this._dataRequestId = 0
     this._dataLang = ''
   }
@@ -89,6 +99,22 @@ export class GrampsjsViewObject extends GrampsjsView {
 
   // The object's toolbar, which the object element shows next to its heading
   renderActions() {
+    if (this.embedded) {
+      if (!this.canEdit) return ''
+      return this.edit
+        ? html`<md-text-button
+            @click=${() => {
+              this.edit = false
+            }}
+          >
+            ${this._('Done')}
+          </md-text-button>`
+        : html`<md-filled-tonal-button @click=${() => this._activateEditMode()}>
+            <grampsjs-icon slot="icon" path=${mdiPencil} color="currentColor">
+            </grampsjs-icon>
+            ${this._('Edit')}
+          </md-filled-tonal-button>`
+    }
     const endpoint = objectTypeToEndpoint[this._className]
     if (!endpoint) return ''
     return html`
@@ -102,15 +128,19 @@ export class GrampsjsViewObject extends GrampsjsView {
   }
 
   renderContent() {
-    if (Object.keys(this._data).length === 0) {
-      if (this.loading) {
-        return html``
-      }
-      return html``
+    if (!Object.keys(this._data ?? {}).length) {
+      if (!this.embedded) return html``
+      if (this.loading)
+        return html`<p role="status">${this._('Loading...')}</p>`
+      if (this.error) return html`<p role="alert">${this._errorMessage}</p>`
+      return html`<p role="status">${this._('Not found')}</p>`
     }
     return html`
+      ${this._embeddedError
+        ? html`<p role="alert">${this._embeddedError}</p>`
+        : ''}
       ${this.renderElement()}
-      ${this.canEdit && !this.edit ? this.renderFab() : ''}
+      ${this.canEdit && !this.edit && !this.embedded ? this.renderFab() : ''}
       ${this.editDialogContent}
     `
   }
@@ -129,10 +159,28 @@ export class GrampsjsViewObject extends GrampsjsView {
 
   _activateEditMode() {
     this.edit = true
+    if (this.embedded) return
     fireEvent(this, 'edit-mode:on', {
       title: this._(editTitle[this._className] || 'Edit'),
       saveButton: this._saveButton,
     })
+  }
+
+  _handleEmbeddedError(event) {
+    if (this.embedded) {
+      event.stopPropagation()
+      this._embeddedError = event.detail.message
+    }
+  }
+
+  _setEmbeddedActionResult(detail, result) {
+    if (this.embedded) {
+      // These forms stay open until the mutation is confirmed.
+      detail.result = result.then(success => {
+        if (!success) detail.error = this._embeddedError
+        return success
+      })
+    }
   }
 
   // resolves to why this object can't be deleted, as {title, message}, or null
@@ -143,17 +191,17 @@ export class GrampsjsViewObject extends GrampsjsView {
 
   // the app bar asks before offering to delete; only the active view answers
   _checkDelete(e) {
-    if (this.active && e.detail) {
+    if (this.active && !this.embedded && e.detail) {
       e.detail.blocked = this._deleteBlocked()
     }
   }
 
   _disableEditMode() {
-    this.edit = false
+    if (!this.embedded) this.edit = false
   }
 
   _toggleEditMode() {
-    if (!this.active || !this.canEdit) {
+    if (!this.active || this.embedded || !this.canEdit) {
       return
     }
     if (this.edit) {
@@ -174,10 +222,12 @@ export class GrampsjsViewObject extends GrampsjsView {
     window.addEventListener('edit-mode:delete-check', this._boundCheckDelete)
     window.addEventListener('edit-mode:toggle', this._boundToggleEditMode)
     this.addEventListener('edit:action', this._boundHandleEditAction)
+    this.addEventListener('grampsjs:error', this._boundHandleEmbeddedError)
   }
 
   disconnectedCallback() {
     this.removeEventListener('edit:action', this._boundHandleEditAction)
+    this.removeEventListener('grampsjs:error', this._boundHandleEmbeddedError)
     window.removeEventListener('edit-mode:off', this._boundDisableEditMode)
     window.removeEventListener('edit-mode:delete', this._boundDeleteSelf)
     window.removeEventListener('edit-mode:delete-check', this._boundCheckDelete)
@@ -293,7 +343,7 @@ export class GrampsjsViewObject extends GrampsjsView {
     const {handle} = this._data
     const grampsId = this._data.gramps_id
     const endpoint = objectTypeToEndpoint[this._className]
-    if (this.active && endpoint && handle) {
+    if (this.active && !this.embedded && endpoint && handle) {
       const url = `/api/${endpoint}/${handle}`
       const data = await this.appState.apiDelete(url, {dbChanged: false})
       if ('data' in data) {
@@ -317,6 +367,10 @@ export class GrampsjsViewObject extends GrampsjsView {
   }
 
   handleEditAction(e) {
+    if (this.embedded) {
+      if (!this.edit || !this.canEdit) return
+      this._embeddedError = ''
+    }
     if (e.detail.action === 'delEvent') {
       this.delObjectByIndex(
         e.detail.index,
@@ -361,19 +415,25 @@ export class GrampsjsViewObject extends GrampsjsView {
         'placeref_list'
       )
     } else if (e.detail.action === 'addChildRef') {
-      this.addObject(
-        e.detail.data,
-        this._data,
-        this._className,
-        'child_ref_list'
+      this._setEmbeddedActionResult(
+        e.detail,
+        this.addObject(
+          e.detail.data,
+          this._data,
+          this._className,
+          'child_ref_list'
+        )
       )
     } else if (e.detail.action === 'updateChildRef') {
-      this.updateObjectByIndex(
-        e.detail.index,
-        e.detail.data,
-        this._data,
-        this._className,
-        'child_ref_list'
+      this._setEmbeddedActionResult(
+        e.detail,
+        this.updateObjectByIndex(
+          e.detail.index,
+          e.detail.data,
+          this._data,
+          this._className,
+          'child_ref_list'
+        )
       )
     } else if (e.detail.action === 'addNoteRef') {
       this.addHandle(
@@ -588,7 +648,10 @@ export class GrampsjsViewObject extends GrampsjsView {
         'alternate_names'
       )
     } else if (e.detail.action === 'updateName') {
-      this.updateName(e.detail.data, this._data)
+      this._setEmbeddedActionResult(
+        e.detail,
+        this.updateName(e.detail.data, this._data)
+      )
     } else if (e.detail.action === 'addPlaceName') {
       this.addObject(e.detail.data, this._data, this._className, 'alt_names')
     } else if (e.detail.action === 'updatePlaceName') {

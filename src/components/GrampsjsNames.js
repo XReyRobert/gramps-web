@@ -95,8 +95,11 @@ export class GrampsjsNames extends GrampsjsEditableList {
         @object:save="${e => this._handleNameSave(handle, e)}"
         @object:cancel="${this._handleNameCancel}"
         ?primary="${handle === 0}"
+        ?noReset=${this.embedded}
         .appState="${this.appState}"
-        .data="${this.data[handle]}"
+        .data="${this.embedded
+          ? structuredClone(this.data[handle])
+          : this.data[handle]}"
       >
       </grampsjs-form-edit-name>
     `
@@ -120,13 +123,10 @@ export class GrampsjsNames extends GrampsjsEditableList {
   }
 
   _handleNameSave(handle, e) {
-    fireEvent(this, 'edit:action', {
+    this._submitObjectEdit(e, {
       action: 'updateName',
       data: {index: handle, name: e.detail.data},
     })
-    e.preventDefault()
-    e.stopPropagation()
-    this.dialogContent = ''
   }
 
   _handleNameCancel() {

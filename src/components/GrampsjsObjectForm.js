@@ -49,6 +49,8 @@ export class GrampsjsObjectForm extends GrampsjsAppStateMixin(LitElement) {
 
   static get properties() {
     return {
+      saveError: {type: String, attribute: false},
+      saving: {type: Boolean, attribute: false},
       data: {type: Object},
       types: {type: Object},
       typesLocale: {type: Object},
@@ -154,11 +156,13 @@ export class GrampsjsObjectForm extends GrampsjsAppStateMixin(LitElement) {
         </div>
         <div slot="content" @formdata:changed="${this._handleFormData}">
           ${this.dialogIsOpen ? this.renderForm() : ''}
+          ${this.saveError ? html`<p role="alert">${this.saveError}</p>` : ''}
         </div>
         <div slot="actions">
           <md-text-button
             class="edit ${this.hideCancelButton ? 'hide' : ''}"
             @click="${this._handleDialogCancel}"
+            ?disabled=${this.saving}
             ${this.showButton}
           >
             ${this._('Cancel')}
@@ -166,7 +170,7 @@ export class GrampsjsObjectForm extends GrampsjsAppStateMixin(LitElement) {
           <md-filled-button
             class="edit ${this.hideSaveButton ? 'hide' : ''}"
             @click="${this._handleDialogSave}"
-            ?disabled="${!this.isValid}"
+            ?disabled="${this.saving || !this.isValid}"
           >
             ${this._('_Save')}
           </md-filled-button>
@@ -188,6 +192,7 @@ export class GrampsjsObjectForm extends GrampsjsAppStateMixin(LitElement) {
   }
 
   _handleDialogSave() {
+    if (this.saving) return
     fireEvent(this, 'object:save', {data: this.data})
     if (!this.noReset) this._reset()
   }
@@ -199,6 +204,7 @@ export class GrampsjsObjectForm extends GrampsjsAppStateMixin(LitElement) {
   }
 
   _handleDialogCancel() {
+    if (this.saving) return
     fireEvent(this, 'object:cancel')
     if (!this.noReset) this._reset()
   }

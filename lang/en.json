@@ -20,6 +20,8 @@
   "This will revert all changes made in this revision.": "This will revert all changes made in this revision.",
   "This revision cannot be cleanly undone because some objects have been modified after this transaction. Forcing the undo may result in data inconsistencies.": "This revision cannot be cleanly undone because some objects have been modified after this transaction. Forcing the undo may result in data inconsistencies.",
   "Saved": "Saved",
+  "Could not save your changes.": "Could not save your changes.",
+  "This person is already linked to this family.": "This person is already linked to this family.",
   "Saving...": "Saving...",
   "Ascending": "Ascending",
   "Descending": "Descending",

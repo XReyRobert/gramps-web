@@ -98,6 +98,7 @@ export class GrampsjsChildren extends GrampsjsEditableList {
     this.dialogContent = html`
       <grampsjs-form-childref
         new
+        ?noReset=${this.embedded}
         @object:save="${this._handleChildRefSave}"
         @object:cancel="${this._handleDialogCancel}"
         .appState="${this.appState}"
@@ -115,8 +116,10 @@ export class GrampsjsChildren extends GrampsjsEditableList {
     }
     this.dialogContent = html`
       <grampsjs-form-childref
-        @object:save="${e => this._handleChildRefEdit(e, this._selectedIndex)}"
+        @object:save="${e => this._handleChildRefEdit(e, childRef)}"
         @object:cancel="${this._handleDialogCancel}"
+        ?replaceable=${this.embedded}
+        ?noReset=${this.embedded}
         .appState="${this.appState}"
         .data="${childRef}"
         objType="${this.objType}"
@@ -149,21 +152,21 @@ export class GrampsjsChildren extends GrampsjsEditableList {
   }
 
   _handleChildRefSave(e) {
-    fireEvent(this, 'edit:action', {action: 'addChildRef', data: e.detail.data})
-    e.preventDefault()
-    e.stopPropagation()
-    this.dialogContent = ''
+    this._submitObjectEdit(e, {action: 'addChildRef', data: e.detail.data})
   }
 
-  _handleChildRefEdit(e, index) {
-    fireEvent(this, 'edit:action', {
+  _handleChildRefEdit(e, childRef) {
+    const index = this.data.findIndex(ref => ref.ref === childRef.ref)
+    if (index < 0) {
+      e.stopPropagation()
+      e.currentTarget.saveError = this._('Not found')
+      return
+    }
+    this._submitObjectEdit(e, {
       action: 'updateChildRef',
       index,
       data: e.detail.data,
     })
-    e.preventDefault()
-    e.stopPropagation()
-    this.dialogContent = ''
   }
 
   _handleDialogCancel() {

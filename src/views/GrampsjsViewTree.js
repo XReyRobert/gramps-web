@@ -16,14 +16,20 @@ import '@material/web/select/select-option.js'
 import {
   mdiArrowLeft,
   mdiChevronRight,
+  mdiClose,
   mdiCog,
   mdiFamilyTree,
   mdiFitToScreen,
   mdiHomeAccount,
+  mdiMagnify,
+  mdiMinus,
   mdiPencil,
+  mdiPlus,
   mdiTargetAccount,
 } from '@mdi/js'
 import {GrampsjsView} from './GrampsjsView.js'
+import './GrampsjsViewPerson.js'
+import './GrampsjsViewFamily.js'
 import {GrampsjsStaleDataMixin} from '../mixins/GrampsjsStaleDataMixin.js'
 import '../components/GrampsjsFormSelectObject.js'
 import '../components/GrampsjsIcon.js'
@@ -110,16 +116,106 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
           margin: 25px 40px;
         }
 
-        /* The chart switcher, 40px high like Material 3 segmented buttons,
-           and a gap of 20px to the controls bar */
+        :host {
+          container-type: inline-size;
+          margin: 20px clamp(12px, 2.4vw, 36px);
+          --grampsjs-chart-height: max(
+            300px,
+            calc(var(--grampsjs-content-height) - 116px)
+          );
+        }
+
+        .tree-toolbar {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 12px;
+        }
+
         #tabs {
-          height: 60px;
+          min-width: 0;
+          max-width: 100%;
+          overflow-x: auto;
           --grampsjs-pill-toggle-margin: 0;
           --grampsjs-pill-toggle-padding: 9px 16px;
         }
 
+        .tree-workspace {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+          position: relative;
+          height: var(--grampsjs-chart-height);
+          isolation: isolate;
+          border: 1px solid var(--md-sys-color-outline-variant);
+          border-radius: 20px;
+          overflow: hidden;
+        }
+
+        .tree-workspace.with-person {
+          grid-template-columns: minmax(0, 1fr) clamp(315px, 38%, 465px);
+        }
+
+        .tree-canvas {
+          position: relative;
+          min-width: 0;
+          overflow: hidden;
+          background-color: var(--md-sys-color-surface-container-lowest);
+          background-image: radial-gradient(
+            var(--md-sys-color-outline-variant) 0.75px,
+            transparent 0.75px
+          );
+          background-size: 20px 20px;
+        }
+
+        .tree-person {
+          display: flex;
+          flex-direction: column;
+          min-width: 0;
+          min-height: 0;
+          background: var(--md-sys-color-surface);
+          border-inline-start: 1px solid var(--md-sys-color-outline-variant);
+        }
+
+        .panel-toolbar {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 4px 8px;
+          border-bottom: 1px solid var(--md-sys-color-outline-variant);
+        }
+
+        .panel-content {
+          flex: 1;
+          min-height: 0;
+          padding: 12px 16px;
+          overflow: auto;
+          overscroll-behavior: contain;
+        }
+
+        @container (max-width: 640px) {
+          .tree-workspace.with-person {
+            grid-template-columns: minmax(0, 1fr);
+          }
+
+          .tree-person {
+            position: absolute;
+            inset-block: 0;
+            inset-inline-end: 0;
+            width: min(390px, calc(100% - 24px));
+            z-index: 2;
+            box-shadow: 0 8px 32px rgb(0 0 0 / 18%);
+          }
+        }
+
         #controls {
           position: absolute;
+          top: 12px;
+          left: 12px;
+          max-width: calc(100% - 24px);
+          box-sizing: border-box;
+          overflow-x: auto;
           background-color: var(--md-sys-color-surface-container-low);
           border-radius: 16px;
           z-index: 1;
@@ -135,17 +231,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         }
 
         #chart {
-          height: calc(var(--grampsjs-content-height) - 85px);
-          margin-left: -40px;
-          margin-right: -40px;
-          margin-bottom: -25px;
-        }
-
-        @media (max-width: 768px) {
-          #chart {
-            margin-left: -20px;
-            margin-right: -20px;
-          }
+          height: var(--grampsjs-chart-height);
         }
 
         #controls md-icon-button,
@@ -157,8 +243,8 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
            below the first button of the bar */
         #selected-person {
           position: absolute;
-          top: 60px;
-          left: 0;
+          top: 68px;
+          left: 12px;
           z-index: 1;
           display: inline-flex;
           align-items: center;
@@ -267,6 +353,8 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       _expanded: {type: Object},
       _editMode: {type: Boolean},
       _chartState: {type: Object},
+      _panelPersonId: {type: String, state: true},
+      _panelFamilyId: {type: String, state: true},
     }
   }
 
@@ -290,6 +378,9 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._selectedPerson = undefined
     this._editMode = false
     this._chartState = {}
+    this._panelPersonId = ''
+    this._panelFamilyId = ''
+    this._centrePersonId = ''
     // The timers of number settings waiting to be saved, by setting key
     this._settingTimers = new Map()
     this._boundSelectPerson = this._selectPerson.bind(this)
@@ -391,6 +482,9 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     if (changed.has('_currentTabId')) {
       fireEvent(this, 'edit-mode:off', {})
     }
+    if (changed.has('_data') || changed.has('grampsId')) {
+      this._centreRequestedPerson()
+    }
   }
 
   handleUpdateStaleData() {
@@ -457,13 +551,29 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     }
     const {editable} = this.definition
     return html`
-      <div id="tabs">${this.renderTabs()}</div>
-      <div style="position: relative;">
-        <div id="controls">${this.renderControls()}</div>
-        <div id="chart" @pedigree:expand-branch=${this._expandBranch}>
-          ${this.renderChart()}
+      <div class="tree-toolbar">
+        <div id="tabs">${this.renderTabs()}</div>
+        <grampsjs-form-select-object
+          objectType="person"
+          .appState=${this.appState}
+          .label=${this._('Search %s', this._('People'))}
+          .iconPath=${mdiMagnify}
+          @select-object:changed=${this._findPerson}
+        ></grampsjs-form-select-object>
+      </div>
+      <div class="tree-workspace ${this._panelPersonId ? 'with-person' : ''}">
+        <div class="tree-canvas">
+          <div id="controls">${this.renderControls()}</div>
+          <div
+            id="chart"
+            @pedigree:expand-branch=${this._expandBranch}
+            @pedigree:person-selected=${this._openChartPerson}
+          >
+            ${this.renderChart()}
+          </div>
+          ${this.renderSelectedPerson()}
         </div>
-        ${this.renderSelectedPerson()}
+        ${this._panelPersonId ? this._renderPersonPanel() : nothing}
       </div>
       ${editable && this.appState.permissions.canEdit && !this._editMode
         ? this.renderFab()
@@ -474,6 +584,117 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
           ></grampsjs-tree-chart-add-person>`
         : ''}
     `
+  }
+
+  _renderPersonPanel() {
+    return html`
+      <aside class="tree-person" aria-label=${this._('Person Details')}>
+        <div class="panel-toolbar">
+          ${this._panelFamilyId
+            ? html`<md-text-button
+                @click=${() => {
+                  this._panelFamilyId = ''
+                }}
+              >
+                <grampsjs-icon
+                  slot="icon"
+                  path=${mdiArrowLeft}
+                  color="currentColor"
+                >
+                </grampsjs-icon>
+                ${this._('Person Details')}
+              </md-text-button>`
+            : html`<md-text-button @click=${this._centrePanelPerson}>
+                <grampsjs-icon
+                  slot="icon"
+                  path=${mdiTargetAccount}
+                  color="currentColor"
+                >
+                </grampsjs-icon>
+                ${this._('Center on selected person')}
+              </md-text-button>`}
+          <md-icon-button
+            aria-label=${this._('Close')}
+            @click=${() => this._showPerson('')}
+          >
+            <grampsjs-icon
+              path=${mdiClose}
+              color="currentColor"
+            ></grampsjs-icon>
+          </md-icon-button>
+        </div>
+        <div
+          class="panel-content"
+          @relationship:open-family=${this._openPanelFamily}
+        >
+          ${this._panelFamilyId
+            ? keyed(
+                this._panelFamilyId,
+                html`<grampsjs-view-family
+                  active
+                  embedded
+                  .grampsId=${this._panelFamilyId}
+                  .appState=${this.appState}
+                ></grampsjs-view-family>`
+              )
+            : keyed(
+                this._panelPersonId,
+                html`<grampsjs-view-person
+                  active
+                  embedded
+                  .grampsId=${this._panelPersonId}
+                  .appState=${this.appState}
+                ></grampsjs-view-person>`
+              )}
+        </div>
+      </aside>
+    `
+  }
+
+  _showPerson(grampsId) {
+    this._panelPersonId = grampsId
+    this._panelFamilyId = ''
+  }
+
+  _openChartPerson(event) {
+    event.stopPropagation()
+    fireEvent(window, 'object:preview-hide')
+    this._showPerson(event.detail.grampsId)
+  }
+
+  _findPerson(event) {
+    const selection = event.detail.objects[0]
+    const grampsId = (selection?.object ?? selection)?.gramps_id
+    event.currentTarget.reset()
+    if (grampsId) {
+      this._showPerson(grampsId)
+      this._centrePanelPerson()
+    }
+  }
+
+  _centrePanelPerson() {
+    if (this.grampsId === this._panelPersonId) {
+      this._runViewportAction('centre')
+    } else {
+      this._centrePersonId = this._panelPersonId
+      this._navigate(this.chart, this._panelPersonId)
+    }
+  }
+
+  _centreRequestedPerson() {
+    if (!this._centrePersonId || this.grampsId !== this._centrePersonId) return
+    const person = this._data.find(item => item.gramps_id === this.grampsId)
+    const viewport = this._chartViewport()
+    if (person && viewport) {
+      viewport.centreWhenShowing(person.handle, {
+        duration: chartTransitionDuration(viewportDuration),
+      })
+      this._centrePersonId = ''
+    }
+  }
+
+  _openPanelFamily(event) {
+    this._panelFamilyId = event.detail.grampsId
   }
 
   _handleTabChange(e) {
@@ -628,8 +849,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   }
 
   // The selected person, with the avatar of person lists, their name in the
-  // chart's name display format and their Gramps ID, as a link to
-  // their page
+  // chart's name display format and their Gramps ID
   renderSelectedPerson() {
     const profile = this._selectedPerson?.profile
     if (!profile) {
@@ -637,9 +857,10 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     }
     const name = formatChartName(profile, this.settingValues.nameDisplayFormat)
     return html`
-      <a
+      <button
+        type="button"
         id="selected-person"
-        href="/${this._selectedPersonPath}"
+        @click=${() => this._showPerson(this._selectedPerson.gramps_id)}
         aria-label="${this._('Person Details')}: ${name}"
       >
         <span class="avatar"
@@ -656,7 +877,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
           height="20"
           width="20"
         ></grampsjs-icon>
-      </a>
+      </button>
       <grampsjs-tooltip for="selected-person" .appState="${this.appState}"
         >${this._('Person Details')}</grampsjs-tooltip
       >
@@ -678,6 +899,8 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       >
     `
     return html`
+      ${button('btn-zoom-out', 'zoomOut', mdiMinus, 'Zoom out')}
+      ${button('btn-zoom-in', 'zoomIn', mdiPlus, 'Zoom in')}
       ${button(
         'btn-centre',
         'centre',
@@ -1002,10 +1225,6 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     if (pageId !== this.chart || pageId2 !== this.grampsId) {
       this._navigate(this.chart, this.grampsId, true)
     }
-  }
-
-  get _selectedPersonPath() {
-    return `person/${this._selectedPerson?.gramps_id ?? this.grampsId}`
   }
 
   // Shows a person selected in a chart or elsewhere, such as on a person's

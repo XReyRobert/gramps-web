@@ -94,6 +94,7 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
     return {
       data: {type: Array},
       edit: {type: Boolean},
+      embedded: {type: Boolean},
       objType: {type: String},
       dialogContent: {type: String},
       dialogTitle: {type: String},
@@ -109,6 +110,7 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
     super()
     this.data = []
     this.edit = false
+    this.embedded = false
     this.objType = ''
     this.dialogContent = ''
     this.dialogTitle = ''
@@ -128,6 +130,29 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
       getCount: () => this.data.length,
       onMove: (from, to) => this._moveItem(from, to),
     })
+  }
+
+  async _submitObjectEdit(event, action) {
+    event.preventDefault()
+    event.stopPropagation()
+    const form = event.currentTarget
+    if (this.embedded) {
+      form.saving = true
+      form.saveError = ''
+    }
+    fireEvent(this, 'edit:action', action)
+    if (this.embedded) {
+      try {
+        if (!(await action.result)) {
+          form.saveError =
+            action.error || this._('Could not save your changes.')
+          return
+        }
+      } finally {
+        form.saving = false
+      }
+    }
+    this.dialogContent = ''
   }
 
   render() {
@@ -170,7 +195,11 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
     return html`
       ${this.hasShare
         ? html`
-            <md-icon-button class="edit" @click="${this._handleShare}">
+            <md-icon-button
+              class="edit"
+              aria-label=${this._('Select')}
+              @click="${this._handleShare}"
+            >
               <grampsjs-icon
                 path="${mdiLinkPlus}"
                 color="var(--mdc-theme-secondary)"
@@ -180,7 +209,11 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
         : ''}
       ${this.hasAdd
         ? html`
-            <md-icon-button class="edit" @click="${this._handleAdd}">
+            <md-icon-button
+              class="edit"
+              aria-label=${this._('Add')}
+              @click="${this._handleAdd}"
+            >
               <grampsjs-icon
                 path="${mdiPlus}"
                 color="var(--mdc-theme-secondary)"
@@ -193,6 +226,7 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
             <md-icon-button
               ?disabled="${this._selectedIndex === -1}"
               class="edit"
+              aria-label=${this._('Edit')}
               @click="${this._handleEdit}"
             >
               <grampsjs-icon
@@ -208,6 +242,7 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
               ?disabled="${this._selectedIndex === -1 ||
               this._selectedIndex === 0}"
               class="edit"
+              aria-label=${this._('Move Up')}
               @click="${this._handleUp}"
             >
               <grampsjs-icon
@@ -219,6 +254,7 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
               ?disabled="${this._selectedIndex === -1 ||
               this._selectedIndex === this.data.length - 1}"
               class="edit"
+              aria-label=${this._('Move Down')}
               @click="${this._handleDown}"
             >
               <grampsjs-icon

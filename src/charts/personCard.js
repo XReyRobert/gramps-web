@@ -149,12 +149,27 @@ export function setPersonCardInteraction(
     palette = chartPalette,
   }
 ) {
+  const grampsIdOf = d => profile(d)?.gramps_id
+  const canSelect = d => !canEdit && Boolean(grampsIdOf(d))
+  const selectPerson = function (event, d) {
+    if (canSelect(d)) {
+      fireEvent(this, 'pedigree:person-selected', {grampsId: grampsIdOf(d)})
+    }
+  }
   nodes
-    .style('cursor', canEdit ? 'default' : 'pointer')
-    .on('click', function (event, d) {
-      const grampsId = profile(d)?.gramps_id
-      if (!canEdit && grampsId) {
-        fireEvent(this, 'pedigree:person-selected', {grampsId})
+    .style('cursor', d => (canSelect(d) ? 'pointer' : 'default'))
+    .attr('tabindex', d => (canSelect(d) ? 0 : null))
+    .attr('role', d => (canSelect(d) ? 'button' : null))
+    .attr('aria-label', d => {
+      if (!canSelect(d)) return null
+      const {name_given: given, name_surname: surname} = profile(d)
+      return [given, surname].filter(Boolean).join(' ') || grampsIdOf(d)
+    })
+    .on('click', selectPerson)
+    .on('keydown', function (event, d) {
+      if (canSelect(d) && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault()
+        selectPerson.call(this, event, d)
       }
     })
   // The preview shows while the pointer is on the card itself, so buttons
