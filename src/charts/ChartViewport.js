@@ -40,6 +40,25 @@ export class ChartViewport {
     return this._viewStart
   }
 
+  // Keep the chart point at the centre of the view if the container is resized
+  // before the user returns.
+  capturePosition() {
+    if (!this._hasSize()) return undefined
+    const transform = zoomTransform(this._svg.node())
+    return {centre: transform.invert(this._viewCentre()), scale: transform.k}
+  }
+
+  restorePosition({centre, scale}) {
+    const [x, y] = this._viewCentre()
+    this._centreHandle = undefined
+    this._animateTo(
+      zoomIdentity
+        .translate(x - centre[0] * scale, y - centre[1] * scale)
+        .scale(scale),
+      0
+    )
+  }
+
   // Remembers which node of a person was clicked, so that a person who
   // appears more than once is kept in place at that node
   rememberClick(handle, key) {

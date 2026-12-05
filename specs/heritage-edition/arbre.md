@@ -36,6 +36,9 @@ Les cartes de personnes homonymes affichent aussi leur identifiant.
 En famille proche, les cartes permettent de déplier puis de replier les
 parents ou les enfants consultables d’une personne, une génération à la fois.
 
+Le bouton Retour du graphe de relations restaure la vue quittée lors d’un
+changement de personne centrale, avec son cadrage, ses branches et sa fiche.
+
 L’arbre et sa recherche doivent respecter les permissions de consultation et
 les règles de confidentialité de Gramps Web.
 
@@ -48,6 +51,7 @@ une branche sans quitter l’arbre.
 
 - [HERITAGE-AC-001](acceptation-arbre.md)
 - [HERITAGE-AC-005](acceptation-branches.md)
+- [HERITAGE-AC-006](acceptation-retour-arbre.md)
 
 ## Vérification
 

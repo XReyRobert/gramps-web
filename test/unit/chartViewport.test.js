@@ -54,6 +54,25 @@ const expectClose = (actual, expected) =>
   actual.forEach((value, i) => expect(value).toBeCloseTo(expected[i]))
 
 describe('ChartViewport', () => {
+  it('restores the same card positions and zoom after showing another root', () => {
+    const {svg, viewport: view} = viewport()
+    view.show({bounds: large, size, rootHandle: 'R'})
+    view.zoomBy(1.75)
+    view.panBy(105, -70)
+    const position = view.capturePosition()
+    const card = [175, -60]
+    const before = viewPosition(svg, card)
+    view.show({bounds: small, size, rootHandle: 'S', newLayout: true})
+    view.zoomBy(0.5)
+    view.show({bounds: large, size, rootHandle: 'R', newLayout: true})
+    view.restorePosition(position)
+    expect(zoomTransform(svg.node()).k).toBe(1.75)
+    expectClose(viewPosition(svg, card), before)
+    view.show({bounds: large, size: [400, 800], rootHandle: 'R'})
+    view.restorePosition(position)
+    expectClose(viewPosition(svg, position.centre), [200, 400])
+  })
+
   it('keeps the zoom transform when the same layout is shown again', () => {
     const {svg, viewport: view} = viewport()
     view.show({bounds: small, size, rootHandle: 'R'})

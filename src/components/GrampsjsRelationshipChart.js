@@ -16,6 +16,7 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
       nameDisplayFormat: {type: String},
       canEdit: {type: Boolean},
       closeFamily: {type: Boolean},
+      returnView: {attribute: false},
     }
   }
 
@@ -46,12 +47,25 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
     if (
       !changed.has('data') &&
       !changed.has('grampsId') &&
-      !changed.has('closeFamily')
+      !changed.has('closeFamily') &&
+      !changed.has('returnView')
     ) {
       return
     }
-    if (changed.has('grampsId') || changed.has('closeFamily'))
-      this._branches.clear()
+    if (
+      changed.has('grampsId') ||
+      changed.has('closeFamily') ||
+      changed.has('returnView')
+    ) {
+      const saved = changed.has('returnView') ? this.returnView : undefined
+      this._branches = new Map(
+        saved?.branches.map(([handle, directions]) => [
+          handle,
+          new Set(directions),
+        ])
+      )
+      this._returnPosition = saved?.position
+    }
     this._branchPeople.clear()
     this._scopeRequest += 1
     // A selected person who is not in the data yet is still being fetched, so
@@ -71,6 +85,19 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
 
   personByHandle(handle) {
     return this._graph?.person(handle) ?? this._branchPeople.get(handle)
+  }
+
+  captureView() {
+    if (this._layout?.root?.person.gramps_id !== this.grampsId) return undefined
+    const position = this.viewport.capturePosition()
+    if (!position) return undefined
+    const branches = []
+    for (const [handle, controls] of this._layout.branchControls ?? []) {
+      const open = controls.filter(control => control.expanded)
+      if (open.length)
+        branches.push([handle, open.map(control => control.direction)])
+    }
+    return {position, branches}
   }
 
   _toggleBranch(event) {
@@ -138,10 +165,12 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
     for (const {handle} of visible.people()) {
       const controls = []
       for (const direction of branchDirections) {
-        const expanded = !!this._branches.get(handle)?.has(direction)
-        const hasMore = graph
+        const relatives = graph
           .branchRelatives(handle, direction)
-          .some(relative => graph.person(relative) && !visible.person(relative))
+          .filter(relative => graph.person(relative))
+        const expanded =
+          relatives.length > 0 && !!this._branches.get(handle)?.has(direction)
+        const hasMore = relatives.some(relative => !visible.person(relative))
         if (expanded || hasMore) controls.push({direction, expanded})
       }
       if (controls.length) branchControls.set(handle, controls)
@@ -153,10 +182,12 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
   }
 
   _closeFamilyPeople() {
-    return new FamilyGraph([
-      ...this._graph.people(),
-      ...[...this._branchPeople.values()].filter(Boolean),
-    ])
+    // A view replay can find the same relatives in different request batches.
+    // Feed them to the layout in a stable order.
+    const relatives = [...this._branchPeople.values()]
+      .filter(Boolean)
+      .sort((a, b) => a.handle.localeCompare(b.handle))
+    return new FamilyGraph([...this._graph.people(), ...relatives])
   }
 
   async _fetchBranchPeople(handles, request) {
@@ -183,7 +214,22 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
       this._chart.clear()
       return
     }
-    this._chart.update(this._layout, this.chartOptions())
+    const position =
+      this._layout.root?.person.gramps_id === this.grampsId
+        ? this._returnPosition
+        : undefined
+    if (position) this.handleResize()
+    const options = this.chartOptions()
+    const returning =
+      position && options.bboxWidth > 0 && options.bboxHeight > 0
+    this._chart.update(
+      this._layout,
+      returning ? {...options, duration: 0} : options
+    )
+    if (returning) {
+      this.viewport.restorePosition(position)
+      this._returnPosition = undefined
+    }
   }
 
   chartOptions() {

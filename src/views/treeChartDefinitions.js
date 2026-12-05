@@ -358,11 +358,13 @@ export const chartDefinitions = {
       appState,
       closeFamily,
       personContext,
+      returnView,
     }) => html`
       <grampsjs-relationship-chart
         grampsId=${grampsId}
         ?closeFamily=${closeFamily}
         .personContext=${personContext}
+        .returnView=${returnView}
         nameDisplayFormat=${values.nameDisplayFormat}
         ?canEdit="${canEdit}"
         .data=${data}

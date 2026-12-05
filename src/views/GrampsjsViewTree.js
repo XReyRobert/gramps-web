@@ -428,7 +428,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   constructor() {
     super()
     this.grampsId = ''
-    this._history = this.grampsId ? [this.grampsId] : []
+    this._history = []
     this._backTo = undefined
     this._currentTabId = getTreeViewTabIndex(DEFAULT_TREE_VIEW)
     this._appliedTreeDefaultView = null
@@ -513,17 +513,25 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   willUpdate(changed) {
     super.willUpdate(changed)
+    const previousChart = this.chart
     if (this.active) {
       this._readPath()
     }
+    if (previousChart !== this.chart) this._relationshipReturnView = undefined
     // The history gets each newly shown person. Going back to the previous
     // person removes the last one instead, once that person is shown.
-    if (this.grampsId && this.grampsId !== this._history.at(-1)) {
-      if (this.grampsId === this._backTo) {
+    if (this.grampsId && this.grampsId !== this._history.at(-1)?.grampsId) {
+      this._relationshipReturnView = undefined
+      if (this.grampsId === this._backTo?.grampsId) {
         this._history = this._history.slice(0, -1)
+        if (this.chart === 'relationship' && this._backTo.relationshipView) {
+          this._restoreRelationshipView(this._backTo.relationshipView)
+        }
       } else {
         // limit history to 100 people
-        this._history = [...this._history, this.grampsId].slice(-100)
+        this._history = [...this._history, {grampsId: this.grampsId}].slice(
+          -100
+        )
       }
       this._backTo = undefined
     }
@@ -862,17 +870,21 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     const grampsId = (selection?.object ?? selection)?.gramps_id
     event.currentTarget.reset()
     if (grampsId) {
+      this._centreOnPerson(grampsId)
       this._showPerson(grampsId, event.currentTarget)
-      this._centrePanelPerson()
     }
   }
 
   _centrePanelPerson() {
-    if (this.grampsId === this._panelPersonId) {
+    this._centreOnPerson(this._panelPersonId)
+  }
+
+  _centreOnPerson(grampsId) {
+    if (this.grampsId === grampsId) {
       this._runViewportAction('centre')
     } else {
-      this._centrePersonId = this._panelPersonId
-      this._navigate(this.chart, this._panelPersonId)
+      this._centrePersonId = grampsId
+      this._navigate(this.chart, grampsId)
     }
   }
 
@@ -958,6 +970,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         state: this._chartState,
         expanded: this._expanded,
         closeFamily: this._relationshipScope === 'close',
+        returnView: this._relationshipReturnView,
         personContext: guard([this._panelPersonId, this.appState.i18n], () => ({
           inspectedId: this._panelPersonId,
           focusLabel: this._('Tree focus'),
@@ -1394,7 +1407,19 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   // when that person arrives from the URL.
   _prevPerson() {
     this._backTo = this._history.at(-2)
-    this._navigate(this.chart, this._backTo)
+    if (this._backTo) this._navigate(this.chart, this._backTo.grampsId)
+  }
+
+  _restoreRelationshipView(view) {
+    this._relationshipReturnView = view
+    this._relationshipScope = view.scope
+    this._centrePersonId = ''
+    this._profileOpener = null
+    this._showPerson(view.profileId)
+    // Load the saved root and scope again before applying the saved branches.
+    // The previous request may also have included the saved root as a relative.
+    this._data = []
+    this._dataUrl = ''
   }
 
   _backToHomePerson() {
@@ -1404,6 +1429,22 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   // Shows `grampsId` in `chart` by going to its URL, which adds an entry to
   // the browser history, or with `replace`, replaces the current one
   _navigate(chart, grampsId, replace = false) {
+    if (
+      !replace &&
+      chart === 'relationship' &&
+      chart === this.chart &&
+      grampsId !== this.grampsId
+    ) {
+      const entry = this._history.at(-1)
+      if (entry?.grampsId === this.grampsId) {
+        const view = this._chartComponent()?.captureView()
+        entry.relationshipView = view && {
+          ...view,
+          scope: this._relationshipScope,
+          profileId: this._panelPersonId,
+        }
+      }
+    }
     fireEvent(this, 'nav', {path: treeViewPath(chart, grampsId), replace})
   }
 

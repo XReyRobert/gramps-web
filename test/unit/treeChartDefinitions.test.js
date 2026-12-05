@@ -289,7 +289,7 @@ describe('GrampsjsViewTree', () => {
     view.willUpdate(new Map())
     view.grampsId = 'I2'
     view.willUpdate(new Map())
-    expect(view._history).toEqual(['I1', 'I2'])
+    expect(view._history.map(entry => entry.grampsId)).toEqual(['I1', 'I2'])
   })
 
   describe('URL', () => {
@@ -409,19 +409,60 @@ describe('GrampsjsViewTree', () => {
       update()
       view.appState.path = {page: 'tree', pageId: 'hourglass', pageId2: 'I2'}
       update()
-      expect(view._history).toEqual(['I1', 'I2'])
+      expect(view._history.map(entry => entry.grampsId)).toEqual(['I1', 'I2'])
       view._prevPerson()
       expect(navs).toEqual([{path: 'tree/hourglass/I1', replace: false}])
       // An update before the URL arrives
       update()
-      expect(view._history).toEqual(['I1', 'I2'])
+      expect(view._history.map(entry => entry.grampsId)).toEqual(['I1', 'I2'])
       view.appState.path = {page: 'tree', pageId: 'hourglass', pageId2: 'I1'}
       update()
-      expect(view._history).toEqual(['I1'])
+      expect(view._history.map(entry => entry.grampsId)).toEqual(['I1'])
       // Browser back shows I2 as a newly shown person
       view.appState.path = {page: 'tree', pageId: 'hourglass', pageId2: 'I2'}
       update()
-      expect(view._history).toEqual(['I1', 'I2'])
+      expect(view._history.map(entry => entry.grampsId)).toEqual(['I1', 'I2'])
+    })
+
+    it('returns to the relationship view saved before jumping to a search result', () => {
+      const {view, navs, update} = makeRoutedView({
+        pageId: 'relationship',
+        pageId2: 'I1',
+      })
+      const saved = {
+        position: {centre: [150, -110], scale: 1.25},
+        branches: [
+          ['parent', ['ancestors']],
+          ['grandparent', ['ancestors']],
+        ],
+      }
+      view._chartComponent = () => ({captureView: () => saved})
+      update()
+      view._showPerson('I5')
+      view._findPerson({
+        detail: {objects: [{gramps_id: 'I2'}]},
+        currentTarget: {reset: vi.fn()},
+      })
+      expect(view._panelPersonId).toBe('I2')
+      expect(navs.at(-1).path).toBe('tree/relationship/I2')
+      view.appState.path = {page: 'tree', pageId: 'relationship', pageId2: 'I2'}
+      update()
+      view._relationshipScope = 'extended'
+      view._data = [{gramps_id: 'I1'}, {gramps_id: 'I2'}]
+      view._prevPerson()
+      expect(navs.at(-1).path).toBe('tree/relationship/I1')
+      view.appState.path = {page: 'tree', pageId: 'relationship', pageId2: 'I1'}
+      update()
+      expect(view._relationshipReturnView).toEqual({
+        ...saved,
+        scope: 'close',
+        profileId: 'I5',
+      })
+      expect(view._relationshipScope).toBe('close')
+      expect(view._panelPersonId).toBe('I5')
+      expect(view._data).toEqual([])
+      expect(view._centrePersonId).toBe('')
+      expect(view._history).toHaveLength(1)
     })
 
     it('waits for a home person for a URL without a person', () => {
