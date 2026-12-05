@@ -23,7 +23,11 @@ const chevrons = {
 // `buttonRadius` that is shaded while the pointer is on it or it has focus.
 // With `backdrop`, a disc in the background colour fades lines that run under
 // the chevron.
-export function enterChartButtons(enter, activate, {backdrop = true} = {}) {
+export function enterChartButtons(
+  enter,
+  activate,
+  {backdrop = true, radius = buttonRadius} = {}
+) {
   function onActivate(e, d) {
     activate.call(this, e, d)
     e.stopPropagation()
@@ -56,7 +60,7 @@ export function enterChartButtons(enter, activate, {backdrop = true} = {}) {
   button
     .append('circle')
     .attr('class', 'shade')
-    .attr('r', buttonRadius)
+    .attr('r', radius)
     .attr('fill-opacity', 0)
   // The 24px icon is centred on the button
   button.append('path').attr('transform', 'translate(-12,-12)')

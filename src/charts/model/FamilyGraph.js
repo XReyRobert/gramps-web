@@ -129,9 +129,18 @@ export class FamilyGraph {
     return this.childRelations(handle).map(child => child.handle)
   }
 
+  branchRelatives(handle, direction) {
+    if (direction === 'descendants') return this.children(handle)
+    if (direction !== 'ancestors') return []
+    return this.parentFamilies(handle).flatMap(family =>
+      [family.father_handle, family.mother_handle].filter(Boolean)
+    )
+  }
+
   // Keep the focus person's parent and partner families, including its
-  // siblings and children. Only people in the API response can be shown.
-  closeFamily(handle) {
+  // siblings and children. An expanded branch only grows from a person
+  // reachable from this group, so collapsing it also hides its deeper cards.
+  closeFamily(handle, branches = new Map()) {
     const families = [
       ...this.parentFamilies(handle),
       ...this.partnerFamilies(handle).filter(
@@ -144,6 +153,16 @@ export class FamilyGraph {
       members.add(family.father_handle)
       members.add(family.mother_handle)
       for (const child of family.child_ref_list ?? []) members.add(child.ref)
+    }
+    // Sets also visit members added during iteration, so shared relatives and
+    // cycles are visited once even when several branches reach them.
+    for (const member of members) {
+      if (!this.person(member)) continue
+      for (const direction of branches.get(member) ?? []) {
+        for (const relative of this.branchRelatives(member, direction)) {
+          members.add(relative)
+        }
+      }
     }
     return new FamilyGraph(
       this.people().filter(person => members.has(person.handle))

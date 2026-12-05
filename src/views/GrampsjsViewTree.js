@@ -1309,7 +1309,10 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   }
 
   _handleAddPersonRelation(e) {
-    const personData = this._data.find(p => p.handle === e.detail.handle)
+    const {handle} = e.detail
+    const personData =
+      this._data.find(p => p.handle === handle) ??
+      this._chartComponent()?.personByHandle?.(handle)
     if (!personData) {
       return
     }

@@ -48,7 +48,8 @@ export class ChartViewport {
 
   // Sets the viewBox for a layout with `bounds` in a view of `size`, and the
   // zoom transform for its root person. The same root person keeps their
-  // place in the view in a `newLayout`, and otherwise the zoom transform stays
+  // place in the view in a `newLayout` unless an explicit branch anchor is
+  // visible, and otherwise the zoom transform stays
   // as it is. For a new root person, the first of `candidates` that was on
   // screen keeps its place in the view, preferring the clicked node.
   // Otherwise the chart starts at the default position with the current zoom
@@ -68,6 +69,7 @@ export class ChartViewport {
     size,
     rootHandle,
     candidates = [],
+    anchor,
     positions,
     fit = false,
     newLayout = false,
@@ -91,6 +93,7 @@ export class ChartViewport {
       size,
       rootHandle,
       candidates,
+      anchor,
       positions,
       fit,
       newLayout,
@@ -207,7 +210,7 @@ export class ChartViewport {
   // in place, as described for `show`
   _transformFor(
     previous,
-    {bounds, size, rootHandle, candidates, positions, fit, newLayout}
+    {bounds, size, rootHandle, candidates, anchor, positions, fit, newLayout}
   ) {
     const {transform} = previous
     if (!size.every(value => value > 0)) {
@@ -217,6 +220,8 @@ export class ChartViewport {
       if (!newLayout) {
         return {transform}
       }
+      const anchored = this._keepCandidate(anchor, positions, previous, false)
+      if (anchored) return anchored
       // The root person is at the origin of both layouts, so moving the
       // transform with the viewBox keeps them in place
       return {
@@ -236,32 +241,47 @@ export class ChartViewport {
       ...candidates.filter(candidate => candidate.key === clickedKey),
       ...candidates.filter(candidate => candidate.key !== clickedKey),
     ]
-    for (const {key, position} of ordered) {
-      const current = positions.get(key)
-      const viewPosition = current && [
-        transform.applyX(current[0]) - previous.viewStart[0],
-        transform.applyY(current[1]) - previous.viewStart[1],
-      ]
-      if (
-        viewPosition?.every(
-          (value, i) => value >= 0 && value <= previous.size[i]
-        )
-      ) {
-        return {
-          transform: zoomIdentity
-            .translate(
-              viewPosition[0] + this._viewStart[0] - transform.k * position[0],
-              viewPosition[1] + this._viewStart[1] - transform.k * position[1]
-            )
-            .scale(transform.k),
-          keptKey: key,
-        }
-      }
+    for (const candidate of ordered) {
+      const kept = this._keepCandidate(candidate, positions, previous)
+      if (kept) return kept
     }
     return {
       transform: fit
         ? this._fitTransform(bounds, size)
         : zoomIdentity.scale(transform.k),
+    }
+  }
+
+  _keepCandidate(
+    candidate,
+    positions,
+    {transform, viewStart, size},
+    requireVisible = true
+  ) {
+    if (!candidate) return undefined
+    const current = positions?.get(candidate.key)
+    if (!current) return undefined
+    const viewPosition = transform
+      .apply(current)
+      .map((value, i) => value - viewStart[i])
+    if (
+      requireVisible &&
+      !viewPosition.every((value, i) => value >= 0 && value <= size[i])
+    ) {
+      return undefined
+    }
+    return {
+      transform: zoomIdentity
+        .translate(
+          viewPosition[0] +
+            this._viewStart[0] -
+            transform.k * candidate.position[0],
+          viewPosition[1] +
+            this._viewStart[1] -
+            transform.k * candidate.position[1]
+        )
+        .scale(transform.k),
+      keptKey: candidate.key,
     }
   }
 

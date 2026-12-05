@@ -149,6 +149,60 @@ describe('FamilyGraph', () => {
     expect(extended.person('G')).toBeDefined()
   })
 
+  it('keeps relatives reachable through another branch when a branch is collapsed', () => {
+    const parents = family('parents', 'A', 'B', [childRef('R')])
+    const familyA = family('familyA', 'G', 'M', [childRef('A')])
+    const familyB = family('familyB', 'G', 'N', [childRef('B', 'Adopted')])
+    const familyM = family('familyM', 'H', '', [childRef('M')])
+    const people = [parents, familyA, familyB, familyM].map(parentFamily => ({
+      handle: parentFamily.child_ref_list[0].ref,
+      extended: {primary_parent_family: parentFamily},
+    }))
+    const related = new FamilyGraph([
+      ...people,
+      ...['G', 'N', 'H'].map(handle => ({handle})),
+    ])
+    const branches = new Map(
+      ['A', 'B', 'M'].map(handle => [handle, new Set(['ancestors'])])
+    )
+    expect(
+      related
+        .closeFamily('R', branches)
+        .people()
+        .map(p => p.handle)
+    ).toEqual(['R', 'A', 'B', 'M', 'G', 'N', 'H'])
+    branches.delete('A')
+    expect(
+      related
+        .closeFamily('R', branches)
+        .people()
+        .map(p => p.handle)
+    ).toEqual(['R', 'A', 'B', 'G', 'N'])
+  })
+
+  it('adds children across a relative’s unions one generation at a time', () => {
+    const family1 = family('family1', 'A', 'B', [childRef('R'), childRef('S')])
+    const family2 = family('family2', 'S', 'T', [childRef('C')])
+    const family3 = family('family3', 'S', 'U', [childRef('D')])
+    const family4 = family('family4', 'C', '', [childRef('E')])
+    const graph = new FamilyGraph([
+      {handle: 'R', extended: {primary_parent_family: family1}},
+      {handle: 'S', extended: {families: [family2, family3]}},
+      {handle: 'C', extended: {families: [family4]}},
+      {handle: 'D'},
+      {handle: 'E'},
+    ])
+    const branches = new Map([['S', new Set(['descendants'])]])
+    expect(
+      graph
+        .closeFamily('R', branches)
+        .people()
+        .map(p => p.handle)
+    ).toEqual(['R', 'S', 'C', 'D'])
+    branches.set('C', new Set(['descendants']))
+    expect(graph.closeFamily('R', branches).person('E')).toBeDefined()
+  })
+
   it('indexes the families people refer to', () => {
     expect(graph.family('f2')).toBe(f2)
     expect(graph.family('fP')).toBe(fParents)

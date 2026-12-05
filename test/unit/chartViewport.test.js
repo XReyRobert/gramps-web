@@ -102,6 +102,26 @@ describe('ChartViewport', () => {
     expectClose([200 - offset[0], 100 - offset[1]], [0, 0])
   })
 
+  it('pins the branch card instead of the root while relaying out a branch', () => {
+    const {svg, viewport: view} = viewport()
+    view.show({bounds: small, size, rootHandle: 'R'})
+    svg.node().__zoom = zoomIdentity.translate(20, -35).scale(1.5)
+    const branchBefore = [100, 75]
+    const branchAfter = [240, 180]
+    const before = viewPosition(svg, branchBefore)
+    const {keptKey} = view.show({
+      bounds: large,
+      size,
+      rootHandle: 'R',
+      newLayout: true,
+      anchor: {key: 'person:B', position: branchAfter},
+      positions: new Map([['person:B', branchBefore]]),
+    })
+    expect(keptKey).toBe('person:B')
+    expectClose(viewPosition(svg, branchAfter), before)
+    expect(zoomTransform(svg.node()).k).toBe(1.5)
+  })
+
   it('prefers the clicked candidate', () => {
     const {svg, viewport: view} = viewport()
     view.show({bounds: large, size, rootHandle: 'A'})

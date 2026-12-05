@@ -14,6 +14,8 @@ artifacts:
     path: src/charts/model/FamilyGraph.js
   - type: file
     path: src/charts/ChartCanvas.js
+  - type: file
+    path: src/components/GrampsjsRelationshipChart.js
 ---
 
 # Explorer l’arbre interactif
@@ -31,6 +33,9 @@ configuré. L’arbre distingue la personne centrale de celle dont la fiche est
 ouverte. La recherche montre les identifiants Gramps et les dates disponibles.
 Les cartes de personnes homonymes affichent aussi leur identifiant.
 
+En famille proche, les cartes permettent de déplier puis de replier les
+parents ou les enfants consultables d’une personne, une génération à la fois.
+
 L’arbre et sa recherche doivent respecter les permissions de consultation et
 les règles de confidentialité de Gramps Web.
 
@@ -42,6 +47,7 @@ une branche sans quitter l’arbre.
 ## Acceptation
 
 - [HERITAGE-AC-001](acceptation-arbre.md)
+- [HERITAGE-AC-005](acceptation-branches.md)
 
 ## Vérification
 

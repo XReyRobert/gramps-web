@@ -6,6 +6,9 @@ import {
   setFamilyInteraction,
 } from './familyMarker.js'
 import {relationshipLayoutDefaults} from './layout/relationshipLayout.js'
+import {enterChartButtons, styleChartButtons} from './chartButton.js'
+import {chartPersonLabel} from './personCard.js'
+import {fireEvent} from '../util.js'
 
 const {boxWidth, boxHeight} = relationshipLayoutDefaults
 
@@ -130,12 +133,18 @@ export class RelationshipChart extends ChartCanvas {
   prepare(layout, {shadowHandles = []} = {}) {
     this._rootHandle = layout.root?.handle ?? null
     this._shadowHandles = new Set(shadowHandles)
+    const anchor =
+      layout.anchorHandle &&
+      layout.nodes.find(
+        node => this.isPerson(node) && node.handle === layout.anchorHandle
+      )
     return {
       bounds: layout.bounds,
       rootHandle: this._rootHandle,
       candidates: layout.nodes
         .filter(node => this.isRootPerson(node))
         .map(node => ({key: node.key, position: place(node)})),
+      anchor: anchor ? {key: anchor.key, position: place(anchor)} : undefined,
     }
   }
 
@@ -224,7 +233,8 @@ export class RelationshipChart extends ChartCanvas {
   // marker of a family whose partners are not next to each other sits on a
   // bracket that joins the bottoms of their cards. Outside edit mode, the
   // marker opens the preview of its family, like the cards of people do.
-  drawExtras(nodes, {palette, interactive, canEdit = false}) {
+  drawExtras(nodes, options) {
+    const {palette, interactive, canEdit = false} = options
     const markers = nodes
       .filter(node => node.kind === 'family')
       .select('.family-marker')
@@ -247,6 +257,75 @@ export class RelationshipChart extends ChartCanvas {
     appendFamilyMarker(markers, {palette})
     if (interactive && !canEdit) {
       setFamilyInteraction(markers, {palette})
+    }
+    this._drawBranchControls(nodes, options)
+  }
+
+  _drawBranchControls(
+    nodes,
+    {palette, interactive, canEdit, showBranchControls, branchLabels}
+  ) {
+    const visible = interactive && !canEdit && showBranchControls
+    const controls = visible ? this._layout.branchControls : undefined
+    const people = nodes.filter(node => this.isPerson(node))
+    const active = this.node.getRootNode().activeElement
+    const restoreFocus = active?.classList.contains('branch-toggle')
+    const label = ({direction, expanded, person}) => {
+      const key = expanded
+        ? direction === 'ancestors'
+          ? 'hideAncestors'
+          : 'hideDescendants'
+        : direction
+      return branchLabels[key](chartPersonLabel(person))
+    }
+    const buttons = people
+      .selectChildren('.branch-toggle')
+      .data(
+        node =>
+          (controls?.get(node.handle) ?? []).map(branch => ({
+            ...branch,
+            handle: node.handle,
+            person: node.person,
+          })),
+        branch => branch.direction
+      )
+      .join(enter =>
+        enterChartButtons(
+          enter,
+          function (event, {handle, direction}) {
+            fireEvent(this, 'pedigree:toggle-branch', {handle, direction})
+          },
+          {radius: 14}
+        )
+      )
+      .attr('class', 'branch-toggle')
+      .attr(
+        'transform',
+        ({direction}) =>
+          `translate(${boxWidth / 2 + 11},${
+            direction === 'ancestors' ? -29 : 29
+          })`
+      )
+      .attr('aria-label', label)
+      .attr('aria-expanded', ({expanded}) => String(expanded))
+    styleChartButtons(buttons, palette, ({direction, expanded}) =>
+      (direction === 'ancestors') !== expanded ? 'top' : 'bottom'
+    )
+    buttons
+      .select('.backdrop')
+      .attr('fill-opacity', 1)
+      .attr('stroke', palette.link)
+    buttons.select('path').attr('fill', palette.text)
+    buttons
+      .selectAll('title')
+      .data(branch => [label(branch)])
+      .join('title')
+      .text(text => text)
+    if (restoreFocus && !active.isConnected) {
+      people
+        .filter(node => node.handle === this._layout.anchorHandle)
+        .node()
+        ?.focus({preventScroll: true})
     }
   }
 }

@@ -108,7 +108,10 @@ export class ChartCanvas {
     // object when only the size, edit mode or name format changes.
     const newLayout = layout !== this._layout
     this._layout = layout
-    const {bounds, rootHandle, candidates} = this.prepare(layout, settings)
+    const {bounds, rootHandle, candidates, anchor} = this.prepare(
+      layout,
+      settings
+    )
 
     // Positions have to be read before the joins move the nodes
     const positions = currentPositions(this._nodes, `.${this.nodeClass}`)
@@ -117,6 +120,7 @@ export class ChartCanvas {
       size: [bboxWidth, bboxHeight],
       rootHandle,
       candidates,
+      anchor,
       positions,
       fit,
       newLayout,
