@@ -1,3 +1,5 @@
+import {mdiChevronDoubleDown, mdiChevronDoubleUp} from '@mdi/js'
+
 import {ChartCanvas, place} from './ChartCanvas.js'
 import {cornerRadius, roundedPath, sameX} from './connectors.js'
 import {
@@ -263,15 +265,28 @@ export class RelationshipChart extends ChartCanvas {
 
   _drawBranchControls(
     nodes,
-    {palette, interactive, canEdit, showBranchControls, branchLabels}
+    {
+      palette,
+      interactive,
+      canEdit,
+      showBranchControls,
+      fullBranchMode,
+      branchLabels,
+    }
   ) {
     const visible = interactive && !canEdit && showBranchControls
     const controls = visible ? this._layout.branchControls : undefined
     const people = nodes.filter(node => this.isPerson(node))
     const active = this.node.getRootNode().activeElement
-    const restoreFocus = active?.classList.contains('branch-toggle')
-    const label = ({direction, expanded, person}) => {
-      const key = expanded
+    const focusedCard = active?.classList.contains('branch-toggle')
+      ? active.parentElement
+      : undefined
+    const label = ({direction, mode, person, fullAction}) => {
+      const key = fullAction
+        ? direction === 'ancestors'
+          ? 'allAncestors'
+          : 'allDescendants'
+        : mode
         ? direction === 'ancestors'
           ? 'hideAncestors'
           : 'hideDescendants'
@@ -282,18 +297,30 @@ export class RelationshipChart extends ChartCanvas {
       .selectChildren('.branch-toggle')
       .data(
         node =>
-          (controls?.get(node.handle) ?? []).map(branch => ({
-            ...branch,
-            handle: node.handle,
-            person: node.person,
-          })),
+          (controls?.get(node.handle) ?? [])
+            .filter(branch =>
+              fullBranchMode
+                ? branch.canExpandFully || branch.mode
+                : branch.canExpand || branch.mode
+            )
+            .map(branch => ({
+              ...branch,
+              handle: node.handle,
+              person: node.person,
+              fullAction: fullBranchMode && branch.canExpandFully,
+            })),
         branch => branch.direction
       )
       .join(enter =>
         enterChartButtons(
           enter,
-          function (event, {handle, direction}) {
-            fireEvent(this, 'pedigree:toggle-branch', {handle, direction})
+          function (event, {handle, direction, fullAction, canExpandFully}) {
+            if (event.shiftKey && !canExpandFully) return
+            fireEvent(this, 'pedigree:toggle-branch', {
+              handle,
+              direction,
+              full: fullAction || event.shiftKey,
+            })
           },
           {radius: 14}
         )
@@ -307,10 +334,23 @@ export class RelationshipChart extends ChartCanvas {
           })`
       )
       .attr('aria-label', label)
-      .attr('aria-expanded', ({expanded}) => String(expanded))
-    styleChartButtons(buttons, palette, ({direction, expanded}) =>
-      (direction === 'ancestors') !== expanded ? 'top' : 'bottom'
+      .attr('aria-expanded', ({fullAction, mode}) =>
+        fullAction ? null : String(Boolean(mode))
+      )
+      .attr('aria-keyshortcuts', ({canExpandFully, fullAction}) =>
+        canExpandFully && !fullAction ? 'Shift+Enter Shift+Space' : null
+      )
+    const pointsUp = ({direction, mode, fullAction}) =>
+      (direction === 'ancestors') !== Boolean(mode && !fullAction)
+    styleChartButtons(buttons, palette, branch =>
+      pointsUp(branch) ? 'top' : 'bottom'
     )
+    buttons
+      .filter(({fullAction, mode}) => fullAction || mode === 'full')
+      .select('path')
+      .attr('d', branch =>
+        pointsUp(branch) ? mdiChevronDoubleUp : mdiChevronDoubleDown
+      )
     buttons
       .select('.backdrop')
       .attr('fill-opacity', 1)
@@ -318,14 +358,21 @@ export class RelationshipChart extends ChartCanvas {
     buttons.select('path').attr('fill', palette.text)
     buttons
       .selectAll('title')
-      .data(branch => [label(branch)])
+      .data(branch => [branch])
       .join('title')
-      .text(text => text)
-    if (restoreFocus && !active.isConnected) {
-      people
-        .filter(node => node.handle === this._layout.anchorHandle)
-        .node()
-        ?.focus({preventScroll: true})
+      .text(branch => {
+        const title = label(branch)
+        return branch.canExpandFully && !branch.fullAction
+          ? branchLabels.shiftHint(title)
+          : title
+      })
+    if (focusedCard && !active.isConnected) {
+      const next = focusedCard.isConnected
+        ? focusedCard
+        : people
+            .filter(node => node.handle === this._layout.anchorHandle)
+            .node()
+      next?.focus({preventScroll: true})
     }
   }
 }

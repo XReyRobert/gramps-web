@@ -137,6 +137,43 @@ export class FamilyGraph {
     )
   }
 
+  // Follow one direction through the known people, including unfetched
+  // handles at the boundary. Visit shared relatives and cycles only once.
+  branchLine(handle, direction) {
+    const line = new Set([handle])
+    for (const member of line) {
+      for (const relative of this.branchRelatives(member, direction)) {
+        line.add(relative)
+      }
+    }
+    line.delete(handle)
+    return line
+  }
+
+  // From visits to the edge of the visible graph, work backwards to find
+  // the cards whose full expansion can reveal at least one authorised person.
+  branchExpansion(visible, direction) {
+    const direct = new Set()
+    const predecessors = new Map()
+    for (const {handle} of visible.people()) {
+      for (const relative of this.branchRelatives(handle, direction)) {
+        if (!this.person(relative)) continue
+        if (!visible.person(relative)) {
+          direct.add(handle)
+        } else {
+          const previous = predecessors.get(relative) ?? []
+          previous.push(handle)
+          predecessors.set(relative, previous)
+        }
+      }
+    }
+    const full = new Set(direct)
+    for (const handle of full) {
+      for (const previous of predecessors.get(handle) ?? []) full.add(previous)
+    }
+    return {direct, full}
+  }
+
   // Keep the focus person's parent and partner families, including its
   // siblings and children. An expanded branch only grows from a person
   // reachable from this group, so collapsing it also hides its deeper cards.
@@ -158,8 +195,12 @@ export class FamilyGraph {
     // cycles are visited once even when several branches reach them.
     for (const member of members) {
       if (!this.person(member)) continue
-      for (const direction of branches.get(member) ?? []) {
-        for (const relative of this.branchRelatives(member, direction)) {
+      for (const [direction, mode] of branches.get(member) ?? []) {
+        const relatives =
+          mode === 'full'
+            ? this.branchLine(member, direction)
+            : this.branchRelatives(member, direction)
+        for (const relative of relatives) {
           members.add(relative)
         }
       }

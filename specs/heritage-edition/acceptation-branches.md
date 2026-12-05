@@ -22,6 +22,11 @@ artifacts:
   affiche les parents ou les enfants consultables jusqu’alors hors du graphe,
   une génération à la fois. Elle fonctionne à la souris, au clavier et au
   toucher.
+- Maj + clic sur le chevron déplie tous les ascendants ou descendants
+  consultables de la carte dans cette direction, y compris si la branche est
+  déjà ouverte sur une génération. La commande « Déplier toute une branche »,
+  suivie du choix d’un chevron, donne accès au même résultat au clavier et au
+  toucher, même si la première génération est déjà visible.
 - Replier une branche retire les cartes qui dépendent de son dépliage. Les
   cartes accessibles par une autre branche ouverte restent affichées.
 - Le dépliage et le repliage laissent la carte utilisée au même endroit à
@@ -33,5 +38,8 @@ artifacts:
 ## Vérification
 
 Déplacer et zoomer le graphe, ouvrir une fiche, puis déplier et replier les
-branches d’une autre carte. Répéter avec des proches communs à deux familles
-et avec un compte qui ne peut pas consulter les fiches privées.
+branches d’une autre carte. Déplier une génération, puis utiliser Maj + clic
+sur le même chevron pour afficher la lignée complète. Vérifier aussi la
+commande « Déplier toute une branche » avec des descendants de plusieurs
+unions, des proches communs à deux familles et un compte qui ne peut pas
+consulter les fiches privées.

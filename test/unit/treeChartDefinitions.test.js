@@ -432,8 +432,8 @@ describe('GrampsjsViewTree', () => {
       const saved = {
         position: {centre: [150, -110], scale: 1.25},
         branches: [
-          ['parent', ['ancestors']],
-          ['grandparent', ['ancestors']],
+          ['parent', [['ancestors', 'full']]],
+          ['grandparent', [['ancestors', 'one']]],
         ],
       }
       view._chartComponent = () => ({captureView: () => saved})

@@ -15,6 +15,7 @@ import '@material/web/select/filled-select.js'
 import '@material/web/select/select-option.js'
 
 import {
+  mdiArrowExpandVertical,
   mdiArrowLeft,
   mdiChevronRight,
   mdiClose,
@@ -35,6 +36,7 @@ import {GrampsjsStaleDataMixin} from '../mixins/GrampsjsStaleDataMixin.js'
 import '../components/GrampsjsFormSelectObject.js'
 import '../components/GrampsjsIcon.js'
 import '../components/GrampsjsPillToggle.js'
+import '../components/GrampsjsButtonToggle.js'
 import '../components/GrampsjsDownloadButton.js'
 import '../components/GrampsjsTooltip.js'
 import '../components/GrampsjsTreeChartAddPerson.js'
@@ -422,6 +424,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       _panelFamilyId: {type: String, state: true},
       _panelFamilyEdit: {state: true},
       _relationshipScope: {state: true},
+      _fullBranchMode: {state: true},
     }
   }
 
@@ -449,6 +452,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._panelFamilyId = ''
     this._panelFamilyEdit = false
     this._relationshipScope = 'close'
+    this._fullBranchMode = false
     this._centrePersonId = ''
     // The timers of number settings waiting to be saved, by setting key
     this._settingTimers = new Map()
@@ -552,6 +556,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     const branchesOf = `${this.chart}:${this.grampsId}`
     if (branchesOf !== this._branchesOf) {
       this._branchesOf = branchesOf
+      this._fullBranchMode = false
       this._branches = new Map()
       this._expanded = new Set()
     }
@@ -667,6 +672,9 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
           <div
             id="chart"
             @pedigree:expand-branch=${this._expandBranch}
+            @pedigree:full-branch-expanded=${() => {
+              this._fullBranchMode = false
+            }}
             @pedigree:person-selected=${this._openChartPerson}
           >
             ${this.renderChart()}
@@ -701,8 +709,19 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
                 .selected=${this._relationshipScope}
                 @pill-toggle:change=${event => {
                   this._relationshipScope = event.detail.value
+                  this._fullBranchMode = false
                 }}
               ></grampsjs-pill-toggle>
+              ${this._relationshipScope === 'close' && !this._editMode
+                ? html`<grampsjs-button-toggle
+                    .label=${this._('Expand an entire branch')}
+                    .iconPath=${mdiArrowExpandVertical}
+                    .checked=${this._fullBranchMode}
+                    @grampsjs-button-toggle:toggle=${event => {
+                      this._fullBranchMode = event.detail.checked
+                    }}
+                  ></grampsjs-button-toggle>`
+                : nothing}
             `
           : ''}
         <span class="context-key">
@@ -970,6 +989,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         state: this._chartState,
         expanded: this._expanded,
         closeFamily: this._relationshipScope === 'close',
+        fullBranchMode: this._fullBranchMode,
         returnView: this._relationshipReturnView,
         personContext: guard([this._panelPersonId, this.appState.i18n], () => ({
           inspectedId: this._panelPersonId,

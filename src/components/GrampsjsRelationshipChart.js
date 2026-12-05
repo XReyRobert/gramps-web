@@ -1,22 +1,50 @@
-import {html} from 'lit'
+import {css, html} from 'lit'
 
 import {GrampsjsChartBase} from './GrampsjsChartBase.js'
 import {RelationshipChart} from '../charts/RelationshipChart.js'
 import {FamilyGraph} from '../charts/model/FamilyGraph.js'
 import {chartTransitionDuration, getImageUrl} from '../charts/util.js'
 import {getSymbols} from '../symbols.js'
+import {fireEvent} from '../util.js'
 
 const branchDirections = ['ancestors', 'descendants']
 const frontierBatchSize = 80
 
 class GrampsjsRelationshipChart extends GrampsjsChartBase {
+  static get styles() {
+    return [
+      super.styles,
+      css`
+        #container {
+          position: relative;
+        }
+
+        #branch-status {
+          position: absolute;
+          inset-block-end: 12px;
+          inset-inline-start: 12px;
+          z-index: 1;
+          border-radius: 12px;
+          background: var(--md-sys-color-surface-container);
+          pointer-events: none;
+        }
+
+        #branch-status:not(:empty) {
+          padding: 8px 12px;
+        }
+      `,
+    ]
+  }
+
   static get properties() {
     return {
       grampsId: {type: String},
       nameDisplayFormat: {type: String},
       canEdit: {type: Boolean},
       closeFamily: {type: Boolean},
+      fullBranchMode: {attribute: false},
       returnView: {attribute: false},
+      _loadingFullBranch: {state: true},
     }
   }
 
@@ -28,18 +56,31 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
     this._branches = new Map()
     this._branchPeople = new Map()
     this._scopeRequest = 0
+    this._loadingFullBranch = false
   }
 
   render() {
-    return html`<div
-      id="container"
-      @pedigree:toggle-branch=${this._toggleBranch}
-    ></div>`
+    return html`
+      <div id="container" @pedigree:toggle-branch=${this._toggleBranch}>
+        <div id="branch-status" role="status">
+          ${this._loadingFullBranch ? this._('Expanding branch…') : ''}
+        </div>
+      </div>
+    `
   }
 
   firstUpdated() {
     super.firstUpdated()
     this.renderRoot.getElementById('container').append(this._chart.node)
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback()
+    if (this._loadingFullBranch) {
+      this._scopeRequest += 1
+      this._layoutRequest += 1
+      this._loadingFullBranch = false
+    }
   }
 
   willUpdate(changed) {
@@ -61,13 +102,14 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
       this._branches = new Map(
         saved?.branches.map(([handle, directions]) => [
           handle,
-          new Set(directions),
+          new Map(directions),
         ])
       )
       this._returnPosition = saved?.position
     }
     this._branchPeople.clear()
     this._scopeRequest += 1
+    this._loadingFullBranch = false
     // A selected person who is not in the data yet is still being fetched, so
     // the current chart stays until new data arrives. If the new data does not
     // contain them either, the chart is cleared.
@@ -93,92 +135,141 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
     if (!position) return undefined
     const branches = []
     for (const [handle, controls] of this._layout.branchControls ?? []) {
-      const open = controls.filter(control => control.expanded)
+      const open = controls.filter(control => control.mode)
       if (open.length)
-        branches.push([handle, open.map(control => control.direction)])
+        branches.push([
+          handle,
+          open.map(({direction, mode}) => [direction, mode]),
+        ])
     }
     return {position, branches}
   }
 
   _toggleBranch(event) {
     event.stopPropagation()
-    const {handle, direction} = event.detail
+    const {handle, direction, full} = event.detail
     const root = this._graph.personByGrampsId(this.grampsId)
+    const control = this._layout?.branchControls
+      ?.get(handle)
+      ?.find(branch => branch.direction === direction)
     if (
       !this.closeFamily ||
       this.canEdit ||
       root?.handle !== this._layout?.root?.handle ||
-      !this._layout?.branchControls
-        ?.get(handle)
-        ?.some(branch => branch.direction === direction)
+      !(full ? control?.canExpandFully : control?.mode || control?.canExpand)
     )
       return
-    const directions = this._branches.get(handle) ?? new Set()
-    const collapsed = directions.delete(direction)
-    if (!collapsed) directions.add(direction)
+    const branches = new Map(this._branches)
+    const directions = new Map(branches.get(handle))
+    const collapsed = !full && directions.delete(direction)
+    if (!collapsed) directions.set(direction, full ? 'full' : 'one')
     if (directions.size) {
-      this._branches.set(handle, directions)
+      branches.set(handle, directions)
     } else {
-      this._branches.delete(handle)
+      branches.delete(handle)
     }
-    this._layoutCloseFamily(root.handle, {anchorHandle: handle, collapsed})
+    // A complete branch replaces the current layout only once it has loaded.
+    if (!full) this._branches = branches
+    this._layoutCloseFamily(root.handle, {
+      anchorHandle: handle,
+      branches,
+      collapsed,
+      full,
+    })
   }
 
-  async _layoutCloseFamily(rootHandle, {anchorHandle, collapsed} = {}) {
+  async _layoutCloseFamily(
+    rootHandle,
+    {anchorHandle, branches = this._branches, collapsed, full = false} = {}
+  ) {
     const request = ++this._scopeRequest
     // Discard any older Graphviz computation while the authorised neighbours
     // of the new set of visible cards are being checked.
     this._layoutRequest += 1
-    let graph = this._closeFamilyPeople()
-    let visible = graph.closeFamily(rootHandle, this._branches)
-    while (true) {
-      const handles = new Set(
-        visible
-          .people()
-          .flatMap(person =>
-            branchDirections.flatMap(direction =>
-              graph.branchRelatives(person.handle, direction)
+    this._loadingFullBranch = full
+    try {
+      let graph = this._closeFamilyPeople()
+      let visible = graph.closeFamily(rootHandle, branches)
+      while (true) {
+        const handles = new Set(
+          visible
+            .people()
+            .flatMap(person =>
+              branchDirections.flatMap(direction =>
+                graph.branchRelatives(person.handle, direction)
+              )
             )
-          )
-      )
-      const missing = [...handles].filter(
-        handle => !graph.person(handle) && !this._branchPeople.has(handle)
-      )
-      if (!missing.length) break
-      const received = await this._fetchBranchPeople(missing, request)
-      if (request !== this._scopeRequest) return
-      if (!received) break
-      for (const handle of missing) {
-        // An omitted record is unavailable. It never produces a button.
-        this._branchPeople.set(handle, received.get(handle) ?? null)
+        )
+        const missing = [...handles].filter(
+          handle => !graph.person(handle) && !this._branchPeople.has(handle)
+        )
+        if (!missing.length) break
+        const received = await this._fetchBranchPeople(missing, request)
+        if (request !== this._scopeRequest) return
+        if (!received) {
+          if (full) {
+            fireEvent(this, 'grampsjs:error', {
+              message: this._('Could not expand the entire branch.'),
+            })
+            return
+          }
+          break
+        }
+        for (const handle of missing) {
+          // An omitted record is unavailable. It never produces a button.
+          this._branchPeople.set(handle, received.get(handle) ?? null)
+        }
+        graph = this._closeFamilyPeople()
+        visible = graph.closeFamily(rootHandle, branches)
       }
-      graph = this._closeFamilyPeople()
-      visible = graph.closeFamily(rootHandle, this._branches)
-    }
 
-    if (collapsed) {
-      for (const handle of this._branches.keys()) {
-        if (!visible.person(handle)) this._branches.delete(handle)
+      if (collapsed) {
+        for (const handle of branches.keys()) {
+          if (!visible.person(handle)) branches.delete(handle)
+        }
       }
+      const branchControls = this._branchControls(graph, visible, branches)
+      const drawn = await this._requestRelationshipLayout(
+        visible,
+        rootHandle,
+        {anchorHandle, branchControls},
+        {keepOnError: full}
+      )
+      if (full && drawn && request === this._scopeRequest) {
+        this._branches = branches
+        fireEvent(this, 'pedigree:full-branch-expanded')
+      }
+    } finally {
+      if (request === this._scopeRequest) this._loadingFullBranch = false
     }
+  }
+
+  _branchControls(graph, visible, branches) {
     const branchControls = new Map()
+    const expansion = new Map(
+      branchDirections.map(direction => [
+        direction,
+        graph.branchExpansion(visible, direction),
+      ])
+    )
     for (const {handle} of visible.people()) {
       const controls = []
       for (const direction of branchDirections) {
-        const relatives = graph
+        const {direct, full} = expansion.get(direction)
+        const canExpand = direct.has(handle)
+        const canExpandFully = full.has(handle)
+        const mode = graph
           .branchRelatives(handle, direction)
-          .filter(relative => graph.person(relative))
-        const expanded =
-          relatives.length > 0 && !!this._branches.get(handle)?.has(direction)
-        const hasMore = relatives.some(relative => !visible.person(relative))
-        if (expanded || hasMore) controls.push({direction, expanded})
+          .some(relative => graph.person(relative))
+          ? branches.get(handle)?.get(direction)
+          : undefined
+        if (mode || canExpandFully) {
+          controls.push({direction, mode, canExpand, canExpandFully})
+        }
       }
       if (controls.length) branchControls.set(handle, controls)
     }
-    this._requestRelationshipLayout(visible, rootHandle, {
-      anchorHandle,
-      branchControls,
-    })
+    return branchControls
   }
 
   _closeFamilyPeople() {
@@ -239,11 +330,16 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
       ...getSymbols(this.appState.settings, s => this._(s)),
       canEdit: this.canEdit,
       showBranchControls: this.closeFamily,
+      fullBranchMode: this.fullBranchMode,
       branchLabels: {
         ancestors: name => this._('Show parents of %s', name),
         descendants: name => this._('Show children of %s', name),
         hideAncestors: name => this._('Hide parents of %s', name),
         hideDescendants: name => this._('Hide children of %s', name),
+        allAncestors: name => this._('Show all ancestors of %s', name),
+        allDescendants: name => this._('Show all descendants of %s', name),
+        shiftHint: label =>
+          this._('%s (Shift+click to expand the entire branch)', label),
       },
       personContext: this.personContext,
       duration: chartTransitionDuration(),

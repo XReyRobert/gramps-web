@@ -35,6 +35,8 @@ Les cartes de personnes homonymes affichent aussi leur identifiant.
 
 En famille proche, les cartes permettent de déplier puis de replier les
 parents ou les enfants consultables d’une personne, une génération à la fois.
+Maj + clic ou la commande « Déplier toute une branche » affiche toutes les
+générations d’ascendants ou de descendants dans la direction choisie.
 
 Le bouton Retour du graphe de relations restaure la vue quittée lors d’un
 changement de personne centrale, avec son cadrage, ses branches et sa fiche.

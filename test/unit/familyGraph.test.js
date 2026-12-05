@@ -163,7 +163,7 @@ describe('FamilyGraph', () => {
       ...['G', 'N', 'H'].map(handle => ({handle})),
     ])
     const branches = new Map(
-      ['A', 'B', 'M'].map(handle => [handle, new Set(['ancestors'])])
+      ['A', 'B', 'M'].map(handle => [handle, new Map([['ancestors', 'one']])])
     )
     expect(
       related
@@ -180,7 +180,78 @@ describe('FamilyGraph', () => {
     ).toEqual(['R', 'A', 'B', 'G', 'N'])
   })
 
-  it('adds children across a relative’s unions one generation at a time', () => {
+  it('finds full expansion choices even when the first generation is visible', () => {
+    const parents = family('parents', 'A', 'B', [childRef('R')])
+    const earlier = family('earlier', 'G', 'private', [childRef('A')])
+    const related = new FamilyGraph([
+      {handle: 'R', extended: {primary_parent_family: parents}},
+      {handle: 'A', extended: {primary_parent_family: earlier}},
+      {
+        handle: 'B',
+        extended: {
+          primary_parent_family: family('hidden', 'private', '', [
+            childRef('B'),
+          ]),
+        },
+      },
+      {handle: 'G'},
+    ])
+    const visible = related.closeFamily('R')
+    const options = related.branchExpansion(visible, 'ancestors')
+    expect(options.direct).toEqual(new Set(['A']))
+    expect(options.full).toEqual(new Set(['A', 'R']))
+    const branches = new Map([['R', new Map([['ancestors', 'full']])]])
+    expect(
+      related
+        .closeFamily('R', branches)
+        .people()
+        .map(person => person.handle)
+    ).toEqual(['R', 'A', 'B', 'G'])
+  })
+
+  it('fully expands one direction across shared relatives and cycles', () => {
+    const relationships = [
+      family('parents', 'A', 'B', [childRef('R')]),
+      family('parentsA', 'G', 'M', [childRef('A')]),
+      family('parentsB', 'G', '', [childRef('B')]),
+      family('parentsG', 'H', '', [childRef('G')]),
+      family('parentsM', 'H', 'D', [childRef('M')]),
+      family('cycle', 'A', '', [childRef('H')]),
+    ]
+    const related = new FamilyGraph(
+      relationships
+        .map(parentFamily => ({
+          handle: parentFamily.child_ref_list[0].ref,
+          extended: {primary_parent_family: parentFamily},
+        }))
+        .concat({handle: 'D'})
+    )
+    expect([...related.branchLine('A', 'ancestors')]).toEqual([
+      'G',
+      'M',
+      'H',
+      'D',
+    ])
+    const branches = new Map([
+      ['A', new Map([['ancestors', 'full']])],
+      ['B', new Map([['ancestors', 'one']])],
+    ])
+    expect(
+      related
+        .closeFamily('R', branches)
+        .people()
+        .map(person => person.handle)
+    ).toEqual(['R', 'A', 'B', 'G', 'M', 'H', 'D'])
+    branches.delete('A')
+    expect(
+      related
+        .closeFamily('R', branches)
+        .people()
+        .map(person => person.handle)
+    ).toEqual(['R', 'A', 'B', 'G'])
+  })
+
+  it('adds children across a relative’s unions in both expansion modes', () => {
     const family1 = family('family1', 'A', 'B', [childRef('R'), childRef('S')])
     const family2 = family('family2', 'S', 'T', [childRef('C')])
     const family3 = family('family3', 'S', 'U', [childRef('D')])
@@ -192,14 +263,17 @@ describe('FamilyGraph', () => {
       {handle: 'D'},
       {handle: 'E'},
     ])
-    const branches = new Map([['S', new Set(['descendants'])]])
+    const branches = new Map([['S', new Map([['descendants', 'one']])]])
     expect(
       graph
         .closeFamily('R', branches)
         .people()
         .map(p => p.handle)
     ).toEqual(['R', 'S', 'C', 'D'])
-    branches.set('C', new Set(['descendants']))
+    branches.set('C', new Map([['descendants', 'one']]))
+    expect(graph.closeFamily('R', branches).person('E')).toBeDefined()
+    branches.delete('C')
+    branches.set('S', new Map([['descendants', 'full']]))
     expect(graph.closeFamily('R', branches).person('E')).toBeDefined()
   })
 
