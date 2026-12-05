@@ -17,11 +17,21 @@ import {
 import {GrampsjsObject} from './GrampsjsObject.js'
 import {buttonColorStyles} from '../SharedStyles.js'
 import {getSymbols} from '../symbols.js'
+import {renderPersonAvatar, renderPersonDates} from './personListUtils.js'
 import './GrampsjsImg.js'
 import './GrampsjsEditGender.js'
 import './GrampsjsPersonRelationship.js'
 import './GrampsjsFormExternalSearch.js'
 import {fireEvent, objectIconPath, menuSelectionHandler} from '../util.js'
+
+const profileSections = [
+  ['relationships', 'Relationships'],
+  ['events', 'Events'],
+  ['names', '_Names'],
+  ['sourceCitations', 'Sources'],
+  ['notes', 'Notes'],
+  ['gallery', 'Media'],
+]
 
 export class GrampsjsPerson extends GrampsjsObject {
   static get styles() {
@@ -29,6 +39,92 @@ export class GrampsjsPerson extends GrampsjsObject {
       super.styles,
       buttonColorStyles,
       css`
+        .profile-summary {
+          position: sticky;
+          inset-block-start: 0;
+          z-index: 1;
+          padding: 14px 16px 8px;
+          background: var(--md-sys-color-surface);
+          border-block-end: 1px solid var(--md-sys-color-outline-variant);
+        }
+
+        .profile-identity {
+          display: flex;
+          align-items: flex-start;
+          gap: 12px;
+        }
+
+        .profile-portrait {
+          display: grid;
+          flex: 0 0 48px;
+          height: 48px;
+          place-items: center;
+        }
+
+        .profile-portrait > grampsjs-icon {
+          display: grid;
+          width: 40px;
+          height: 40px;
+          place-items: center;
+          border-radius: 50%;
+          background: var(--md-sys-color-surface-container);
+        }
+
+        .profile-name {
+          flex: 1;
+          min-width: 0;
+        }
+
+        .profile-name h2 {
+          margin: 0 0 4px;
+          font-size: clamp(17px, 5cqi, 23px);
+          line-height: 1.16;
+          overflow-wrap: anywhere;
+        }
+
+        .profile-record {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 4px 10px;
+          align-items: baseline;
+          color: var(--md-sys-color-on-surface-variant);
+          font-size: 13px;
+        }
+
+        .profile-record .date-col + .date-col {
+          margin-inline-start: 6px;
+        }
+
+        .profile-summary .profile-picture-placeholder {
+          width: 48px;
+          height: 48px;
+        }
+
+        .profile-shortcuts {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0 4px;
+          margin-block-start: 8px;
+        }
+
+        .profile-shortcuts md-text-button {
+          --md-text-button-container-height: 36px;
+          --md-text-button-leading-space: 8px;
+          --md-text-button-trailing-space: 8px;
+        }
+
+        .profile-sections {
+          padding: 12px 16px;
+        }
+
+        .profile-sections .section {
+          margin-inline-end: 0;
+        }
+
+        .profile-sections h3:focus {
+          outline-offset: 3px;
+        }
+
         .profile-picture-actions {
           position: relative;
         }
@@ -126,10 +222,9 @@ export class GrampsjsPerson extends GrampsjsObject {
     this._showRelatedEvents = false
   }
 
-  renderPicture() {
-    if (this.data?.media_list?.length) {
-      return super.renderPicture()
-    }
+  renderPicture(size = 200) {
+    const picture = super.renderPicture(size)
+    if (picture) return picture
     if (!this.edit || this.preview) {
       return html``
     }
@@ -146,11 +241,13 @@ export class GrampsjsPerson extends GrampsjsObject {
           <span class="profile-picture-content">
             <grampsjs-icon
               path=${mdiAccountPlus}
-              height="48"
-              width="48"
+              height=${size < 100 ? 22 : 48}
+              width=${size < 100 ? 22 : 48}
               color="currentColor"
             ></grampsjs-icon>
-            <span>${this._('Add profile picture')}</span>
+            ${size >= 100
+              ? html`<span>${this._('Add profile picture')}</span>`
+              : ''}
           </span>
         </md-text-button>
         <md-menu
@@ -189,7 +286,83 @@ export class GrampsjsPerson extends GrampsjsObject {
     }
   }
 
+  render() {
+    if (!this.embedded) return super.render()
+    if (!this.data?.handle) return ''
+    const tabs = this._getTabs(this.edit)
+    return html`
+      <header class="profile-summary">
+        <div class="profile-identity">
+          <div class="profile-portrait">
+            ${this.renderPicture(48) ||
+            renderPersonAvatar(null, this.data.profile?.sex)}
+          </div>
+          <div class="profile-name">
+            ${this._renderNameHeading()}
+            <div class="profile-record">
+              <span>${this.data.gramps_id}</span>
+              ${renderPersonDates(this.data.profile, {
+                ...getSymbols(this.appState.settings, s => this._(s)),
+                showAge: false,
+              })}
+            </div>
+          </div>
+          ${this.actions}
+        </div>
+        <nav class="profile-shortcuts" aria-label=${this._('Profile sections')}>
+          ${profileSections
+            .filter(([key]) => tabs.includes(key))
+            .map(
+              ([key, title]) => html`
+                <md-text-button @click=${() => this._jumpToProfileSection(key)}>
+                  ${this._(title)}
+                </md-text-button>
+              `
+            )}
+        </nav>
+      </header>
+      <div class="profile-sections">
+        ${this._renderRelation()} ${this._renderButtons()}
+        <div class="tags">${this.renderTags()}</div>
+        <div class="sections">
+          ${this.renderSections({showToc: false, focusableHeadings: true})}
+        </div>
+      </div>
+      ${this.dialogContent}
+    `
+  }
+
+  _getTabs(edit) {
+    const tabs = super._getTabs(edit)
+    if (!this.embedded) return tabs
+    const visibleTabs = new Set(tabs)
+    if (this.appState.permissions.canEdit && 'family_list' in this.data) {
+      visibleTabs.add('relationships')
+    }
+    const priority = profileSections.map(([key]) => key)
+    return [
+      ...priority.filter(key => visibleTabs.has(key)),
+      ...tabs.filter(key => !priority.includes(key)),
+    ]
+  }
+
+  _jumpToProfileSection(key) {
+    const section = this.renderRoot.getElementById(`section-${key}`)
+    const summary = this.renderRoot.querySelector('.profile-summary')
+    if (!section || !summary) return
+    section.style.scrollMarginBlockStart = `${summary.offsetHeight + 12}px`
+    section.scrollIntoView({block: 'start', inline: 'nearest'})
+    section.querySelector('h3')?.focus({preventScroll: true})
+  }
+
   renderProfile() {
+    return html`
+      ${this._renderNameHeading()} ${this._renderBirth()} ${this._renderDeath()}
+      ${this._renderRelation()} ${this.preview ? '' : this._renderButtons()}
+    `
+  }
+
+  _renderNameHeading() {
     return html`
       <h2>
         <grampsjs-edit-gender
@@ -198,11 +371,6 @@ export class GrampsjsPerson extends GrampsjsObject {
         ></grampsjs-edit-gender>
         ${this._displayName()}
       </h2>
-      ${this.embedded && this.data.gramps_id
-        ? html`<small>${this.data.gramps_id}</small>`
-        : ''}
-      ${this._renderBirth()} ${this._renderDeath()} ${this._renderRelation()}
-      ${this.preview ? '' : this._renderButtons()}
     `
   }
 

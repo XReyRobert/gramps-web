@@ -1,6 +1,6 @@
 /* eslint-disable class-methods-use-this */
 /* eslint-disable no-unused-vars */
-import {LitElement, css, html} from 'lit'
+import {LitElement, css, html, nothing} from 'lit'
 
 import {mdiTableOfContents, mdiPencil} from '@mdi/js'
 
@@ -569,18 +569,19 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
     return html``
   }
 
-  renderPicture() {
-    if (!this.data?.media_list?.length) {
-      return html``
-    }
-    const ref = this.data.media_list[0]
-    const obj = this.data.extended.media[0]
+  renderPicture(size = 200) {
+    const ref = this.data?.media_list?.[0]
+    if (!ref) return ''
+    const obj = this.data.extended?.media?.find(
+      media => media?.handle === ref.ref
+    )
+    if (!obj) return ''
     return html`
       <a href="/media/${obj.gramps_id}" aria-label="${this._('Media Object')}">
         <grampsjs-img
           handle="${obj.handle}"
-          size="200"
-          displayHeight="200"
+          size=${size}
+          displayHeight=${size}
           .rect="${ref.rect || []}"
           square
           circle
@@ -591,7 +592,7 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
     `
   }
 
-  renderSections() {
+  renderSections({showToc = true, focusableHeadings = false} = {}) {
     const tabKeys = this._getTabs(this.edit)
     if (!tabKeys.includes(this._currentTab)) {
       ;[this._currentTab] = tabKeys
@@ -603,9 +604,12 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
       ${tabKeys.map(
         (key, idx, tabKeysArray) => html`<div class="row">
           <div class="section" id="section-${key}">
-            <h3>
+            <h3 tabindex=${focusableHeadings ? '-1' : nothing}>
               ${this._(_allTabs[key].title)}
-              ${this.tocSidebar || tabKeysArray.length <= 1 || this.preview
+              ${!showToc ||
+              this.tocSidebar ||
+              tabKeysArray.length <= 1 ||
+              this.preview
                 ? ''
                 : html`
                     <md-icon-button

@@ -65,6 +65,7 @@ import {
 const zoomStep = 1.25
 const panStep = 100
 const viewportDuration = 300
+const profileModalWidth = 640
 
 // Milliseconds a number setting waits after its last change before it is
 // saved, so that clicking through the steps of the field fetches the people
@@ -207,16 +208,43 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         }
 
         .tree-person {
-          display: flex;
-          flex-direction: column;
+          position: relative;
+          width: auto;
+          max-width: none;
+          max-height: none;
           min-width: 0;
           min-height: 0;
+          margin: 0;
+          padding: 0;
+          overflow: hidden;
+          color: inherit;
           background: var(--md-sys-color-surface);
+          border: 0;
           border-inline-start: 1px solid var(--md-sys-color-outline-variant);
+        }
+
+        .tree-person[open] {
+          display: flex;
+          flex-direction: column;
+        }
+
+        .tree-person:modal {
+          position: fixed;
+          box-sizing: border-box;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          border: 0;
+          padding-block-end: env(safe-area-inset-bottom);
+        }
+
+        .tree-person:modal .panel-toolbar {
+          padding-block-start: max(4px, env(safe-area-inset-top));
         }
 
         .panel-toolbar {
           display: flex;
+          flex: none;
           justify-content: space-between;
           align-items: center;
           padding: 4px 8px;
@@ -226,9 +254,12 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         .panel-content {
           flex: 1;
           min-height: 0;
-          padding: 12px 16px;
           overflow: auto;
           overscroll-behavior: contain;
+        }
+
+        .panel-content.family-content {
+          padding: 12px 16px;
         }
 
         @container (max-width: 640px) {
@@ -236,13 +267,10 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
             grid-template-columns: minmax(0, 1fr);
           }
 
-          .tree-person {
+          .tree-person:not(:modal) {
             position: absolute;
-            inset-block: 0;
-            inset-inline-end: 0;
-            width: min(390px, calc(100% - 24px));
+            inset: 0;
             z-index: 2;
-            box-shadow: 0 8px 32px rgb(0 0 0 / 18%);
           }
         }
 
@@ -428,6 +456,11 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._boundToggleEditMode = this._toggleEditMode.bind(this)
     this._boundDisableEditMode = this._disableEditMode.bind(this)
     this._boundHandleChartKey = this._handleChartKey.bind(this)
+    this._profileOpener = null
+    this._personPanelScroll = 0
+    this._profileSizeObserver = new ResizeObserver(() =>
+      this._syncProfileDialog()
+    )
   }
 
   get chart() {
@@ -452,6 +485,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   connectedCallback() {
     super.connectedCallback()
+    this._profileSizeObserver.observe(this)
     window.addEventListener('pedigree:person-selected', this._boundSelectPerson)
     window.addEventListener('edit-mode:toggle', this._boundToggleEditMode)
     window.addEventListener('edit-mode:off', this._boundDisableEditMode)
@@ -460,6 +494,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   disconnectedCallback() {
     super.disconnectedCallback()
+    this._profileSizeObserver.disconnect()
     window.removeEventListener(
       'pedigree:person-selected',
       this._boundSelectPerson
@@ -467,6 +502,13 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     window.removeEventListener('edit-mode:toggle', this._boundToggleEditMode)
     window.removeEventListener('edit-mode:off', this._boundDisableEditMode)
     window.removeEventListener('keydown', this._boundHandleChartKey)
+  }
+
+  shouldUpdate(changed) {
+    if (!this.active && changed.has('active')) {
+      this.renderRoot?.querySelector('.tree-person')?.close()
+    }
+    return super.shouldUpdate(changed)
   }
 
   willUpdate(changed) {
@@ -517,6 +559,13 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   updated(changed) {
     super.updated(changed)
+    this._syncProfileDialog()
+    if (changed.has('_panelPersonId') || changed.has('_panelFamilyId')) {
+      const content = this.renderRoot?.querySelector('.panel-content')
+      if (content) {
+        content.scrollTop = this._panelFamilyId ? 0 : this._personPanelScroll
+      }
+    }
     if (this.active) {
       this._completePath()
     }
@@ -666,12 +715,23 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   _renderPersonPanel() {
     return html`
-      <aside class="tree-person" aria-label=${this._('Person Details')}>
+      <dialog
+        class="tree-person"
+        aria-label=${this._(this._panelFamilyId ? 'Family' : 'Person Details')}
+        @cancel=${this._handleProfileCancel}
+        @keydown=${this._handleProfileKey}
+      >
         <div class="panel-toolbar">
           ${this._panelFamilyId
             ? html`<md-text-button
                 @click=${() => {
                   this._panelFamilyId = ''
+                  this._panelFamilyEdit = false
+                  this.updateComplete.then(() =>
+                    this.renderRoot
+                      .querySelector('#close-profile')
+                      ?.focus({preventScroll: true})
+                  )
                 }}
               >
                 <grampsjs-icon
@@ -692,8 +752,9 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
                 ${this._('Center tree on this person')}
               </md-text-button>`}
           <md-icon-button
-            aria-label=${this._('Close')}
-            @click=${() => this._showPerson('')}
+            id="close-profile"
+            aria-label=${this._('Close profile')}
+            @click=${this._closePersonPanel}
           >
             <grampsjs-icon
               path=${mdiClose}
@@ -702,7 +763,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
           </md-icon-button>
         </div>
         <div
-          class="panel-content"
+          class="panel-content ${this._panelFamilyId ? 'family-content' : ''}"
           @relationship:open-family=${this._openPanelFamily}
         >
           ${this._panelFamilyId
@@ -726,11 +787,65 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
                 ></grampsjs-view-person>`
               )}
         </div>
-      </aside>
+      </dialog>
     `
   }
 
-  _showPerson(grampsId) {
+  _syncProfileDialog() {
+    if (!this.active || !this.clientWidth) return
+    const dialog = this.renderRoot?.querySelector('.tree-person')
+    if (!dialog?.isConnected) return
+    const modal = this.clientWidth <= profileModalWidth
+    if (dialog.open && dialog.matches(':modal') === modal) return
+    if (dialog.open) dialog.close()
+    if (modal) {
+      dialog.showModal()
+    } else {
+      dialog.show()
+    }
+    dialog.querySelector('#close-profile')?.focus({preventScroll: true})
+  }
+
+  _handleProfileCancel(event) {
+    event.preventDefault()
+    this._closePersonPanel()
+  }
+
+  _handleProfileKey(event) {
+    if (
+      event.key !== 'Escape' ||
+      event.defaultPrevented ||
+      event.currentTarget.matches(':modal') ||
+      isKeyEventInInput(event) ||
+      event
+        .composedPath()
+        .some(
+          el =>
+            el !== event.currentTarget &&
+            (el.localName === 'md-dialog' || el.localName === 'dialog')
+        )
+    )
+      return
+    event.preventDefault()
+    this._closePersonPanel()
+  }
+
+  _closePersonPanel() {
+    this.renderRoot.querySelector('.tree-person')?.close()
+    const opener = this._profileOpener
+    this._profileOpener = null
+    this._showPerson('')
+    this.updateComplete.then(() => {
+      if (!this.active || this._panelPersonId) return
+      const fallback = this.renderRoot.getElementById('selected-person')
+      const destination = opener?.isConnected ? opener : fallback
+      destination?.focus({preventScroll: true})
+    })
+  }
+
+  _showPerson(grampsId, opener) {
+    if (opener) this._profileOpener = opener
+    if (grampsId !== this._panelPersonId) this._personPanelScroll = 0
     this._panelPersonId = grampsId
     this._panelFamilyId = ''
     this._panelFamilyEdit = false
@@ -739,7 +854,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   _openChartPerson(event) {
     event.stopPropagation()
     fireEvent(window, 'object:preview-hide')
-    this._showPerson(event.detail.grampsId)
+    this._showPerson(event.detail.grampsId, event.composedPath()[0])
   }
 
   _findPerson(event) {
@@ -747,7 +862,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     const grampsId = (selection?.object ?? selection)?.gramps_id
     event.currentTarget.reset()
     if (grampsId) {
-      this._showPerson(grampsId)
+      this._showPerson(grampsId, event.currentTarget)
       this._centrePanelPerson()
     }
   }
@@ -775,8 +890,15 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   _openPanelFamily(event) {
     const {grampsId, edit} = event.detail
+    this._personPanelScroll =
+      this.renderRoot.querySelector('.panel-content')?.scrollTop ?? 0
     this._panelFamilyId = grampsId
     this._panelFamilyEdit = !!edit && this.appState.permissions.canEdit
+    this.updateComplete.then(() =>
+      this.renderRoot
+        .querySelector('#close-profile')
+        ?.focus({preventScroll: true})
+    )
   }
 
   _handleTabChange(e) {
@@ -948,7 +1070,8 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       <button
         type="button"
         id="selected-person"
-        @click=${() => this._showPerson(this._selectedPerson.gramps_id)}
+        @click=${event =>
+          this._showPerson(this._selectedPerson.gramps_id, event.currentTarget)}
         aria-label="${this._('Person Details')}: ${name}"
       >
         <span class="avatar"
@@ -1042,16 +1165,20 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   // themselves are left alone.
   _handleChartKey(e) {
     const action = viewportKeys[e.key]
+    const path = e.composedPath()
     if (
       !action ||
       !this.active ||
       e.ctrlKey ||
       e.metaKey ||
       e.altKey ||
+      e.defaultPrevented ||
       isKeyEventInInput(e) ||
-      e
-        .composedPath()
-        .some(el => keyHandlingElements.includes(el.tagName?.toLowerCase()))
+      path.some(
+        el =>
+          el.matches?.('.tree-person') ||
+          keyHandlingElements.includes(el.tagName?.toLowerCase())
+      )
     ) {
       return
     }

@@ -12,6 +12,8 @@ artifacts:
     path: src/views/GrampsjsViewPerson.js
   - type: file
     path: src/components/GrampsjsPerson.js
+  - type: file
+    path: src/views/GrampsjsViewTree.js
 ---
 
 # Consulter et éditer une fiche depuis l’arbre
@@ -22,6 +24,12 @@ La sélection d’une personne dans l’arbre doit ouvrir sa fiche dans le panne
 de droite sur ordinateur. Un utilisateur autorisé doit pouvoir y modifier les
 informations de la fiche en s’appuyant sur le modèle de données et les règles
 de validation de Gramps Web.
+
+L’identité, l’identifiant Gramps, les dates disponibles, le portrait et le
+bouton d’édition restent accessibles pendant le défilement. Des raccourcis
+conduisent aux sections disponibles, notamment les liens, les événements,
+les sources, les notes et les médias. Sur une largeur réduite, la fiche
+s’ouvre en plein écran et sa fermeture rend le focus à l’arbre.
 
 Après un enregistrement confirmé, la fiche et la carte de la personne doivent
 afficher les données actualisées. La vue doit conserver la personne sélectionnée,

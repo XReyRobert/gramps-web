@@ -10,6 +10,8 @@ relations:
 artifacts:
   - type: test
     path: test/unit/heritageEditing.test.js
+  - type: test
+    path: test/unit/treeChartDefinitions.test.js
 ---
 
 # Modifier une fiche en gardant son contexte dans l’arbre
@@ -25,6 +27,11 @@ artifacts:
   de corriger la saisie.
 - Un compte en lecture seule peut consulter les informations autorisées
   et accède à une fiche sans commandes de modification.
+- L’identité reste visible en parcourant une fiche longue. Un raccourci
+  amène la section correspondante en vue et y place le focus clavier.
+- Sur téléphone, la fiche s’ouvre en plein écran. À la fermeture,
+  le focus revient à la commande d’ouverture et l’arbre retrouve
+  son centrage et son zoom.
 
 ## Vérification
 

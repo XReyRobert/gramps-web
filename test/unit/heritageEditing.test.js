@@ -16,6 +16,26 @@ function embed(view) {
 }
 
 describe('Heritage editing', () => {
+  it('offers family actions for an isolated person to editors only', () => {
+    const person = embed(document.createElement('grampsjs-person'))
+    person.data = {
+      handle: 'person',
+      family_list: [],
+      parent_family_list: [],
+      primary_name: {},
+      event_ref_list: [{}],
+      backlinks: {},
+    }
+
+    expect(person._getTabs(false).slice(0, 3)).toEqual([
+      'relationships',
+      'events',
+      'names',
+    ])
+    person.appState = {...person.appState, permissions: {canEdit: false}}
+    expect(person._getTabs(false)).toEqual(['events', 'names'])
+  })
+
   it('activates editing on the view from the toolbar hosted by the displayed person', () => {
     const view = embed(new GrampsjsViewPerson())
     const container = document.createElement('div')

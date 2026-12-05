@@ -92,6 +92,7 @@ class GrampsjsFormSelectObject extends GrampsjsAppStateMixin(LitElement) {
     return html`
       <div class="buttons">
         <md-outlined-button
+          id="select-object"
           ?disabled="${this.disabled}"
           style="${this.hideButton ? 'display:none;' : ''}"
           @click="${this._handleBtnClick}"
@@ -203,6 +204,10 @@ class GrampsjsFormSelectObject extends GrampsjsAppStateMixin(LitElement) {
     const query = this.initialQuery
     this.initialQuery = ''
     this.renderRoot.querySelector('grampsjs-object-picker-dialog')?.open(query)
+  }
+
+  focus(options) {
+    this.renderRoot?.querySelector('#select-object')?.focus(options)
   }
 
   _handleBtnClick() {

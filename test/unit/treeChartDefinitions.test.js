@@ -548,6 +548,20 @@ describe('GrampsjsViewTree', () => {
       expect(viewport.zoomBy).not.toHaveBeenCalled()
     })
 
+    it('does not pan or zoom the tree while the profile has keyboard focus', () => {
+      const {view, viewport} = makeKeyView()
+      const dialog = document.createElement('dialog')
+      dialog.className = 'tree-person'
+      const control = document.createElement('button')
+      for (const key of ['ArrowDown', '+']) {
+        const event = keyEvent(key, {path: [control, dialog]})
+        view._handleChartKey(event)
+        expect(event.preventDefault).not.toHaveBeenCalled()
+      }
+      expect(viewport.panBy).not.toHaveBeenCalled()
+      expect(viewport.zoomBy).not.toHaveBeenCalled()
+    })
+
     it('has no viewport for the fan chart', () => {
       const {view} = makeView()
       view._currentTabId = 4
