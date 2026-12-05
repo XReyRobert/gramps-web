@@ -12,6 +12,10 @@ artifacts:
     path: test/unit/treeChartDefinitions.test.js
   - type: test
     path: test/unit/chartViewport.test.js
+  - type: test
+    path: test/unit/familyGraph.test.js
+  - type: test
+    path: test/unit/personCard.test.js
 ---
 
 # Naviguer dans l’arbre et retrouver une personne
@@ -23,6 +27,12 @@ artifacts:
   centrale.
 - L’utilisateur peut déplacer et zoomer la vue, trouver une personne
   consultable par son nom, ouvrir sa fiche, puis recentrer l’arbre sur elle.
+- Le graphe de relations affiche d’abord les parents, frères et sœurs des
+  mêmes familles parentales, partenaires et enfants disponibles. Basculer
+  en famille élargie rétablit le périmètre défini dans les préférences.
+- Ouvrir la fiche d’un proche conserve le centre de l’arbre et distingue
+  les deux personnes. Deux fiches de même nom se distinguent par leurs
+  identifiants et, lorsqu’elles sont connues, leurs dates.
 - Avec un compte sans autorisation de consulter une fiche privée, ni l’arbre
   ni sa recherche ne révèlent les informations privées de cette personne.
 

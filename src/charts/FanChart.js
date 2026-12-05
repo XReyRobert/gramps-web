@@ -10,6 +10,7 @@ import {
 import {joinWithTransitions, transitionColor} from './animatedJoin.js'
 import {invertFrame, placeArc, relateFanLayouts} from './layout/fanLayout.js'
 import {categoricalColors, categoricalOther, chartPalette} from './palette.js'
+import {chartPersonLabel, personIdsWithSharedName} from './personCard.js'
 import {LegendCategorical, LegendColorBar, isHoverDevice} from './util.js'
 import {chartNameDisplayFormat, fireEvent} from '../util.js'
 
@@ -342,6 +343,7 @@ export class FanChart {
       interactive = true,
       childrenButton = false,
       childrenLabel = '',
+      personContext,
       palette = chartPalette,
       padding = 3,
       fit = false,
@@ -374,8 +376,13 @@ export class FanChart {
     this._nameOptions = {nameDisplayFormat, palette, padding}
     const cells = this._joinArcs(layout, relation, duration)
     this._colorArcs(cells, {scheme, palette, duration})
+    const personLabel =
+      interactive && personContext
+        ? this._drawPersonContext(cells, personContext)
+        : undefined
     setFanInteraction(cells, {
       interactive,
+      personLabel,
       onClick: arc => {
         this._lineageArc = {
           descendant: root.handle,
@@ -506,6 +513,43 @@ export class FanChart {
       .attr('fill', d => (d.side === 'mother' ? palette.sex.F : palette.sex.M))
   }
 
+  _drawPersonContext(cells, {inspectedId, focusLabel, openLabel}) {
+    const sharedIds = personIdsWithSharedName(
+      cells.data().map(node => node.person)
+    )
+    const isInspected = node =>
+      Boolean(inspectedId) && node.person?.gramps_id === inspectedId
+    cells
+      .classed('tree-focus', node => node.generation === 0)
+      .classed('profile-open', isInspected)
+      .select('.fan-arc')
+      .attr('stroke', node =>
+        node.generation === 0 ? 'var(--md-sys-color-primary)' : null
+      )
+      .attr('stroke-width', node => (node.generation === 0 ? 3 : null))
+    cells
+      .selectAll('.fan-profile-open')
+      .data(node => (isInspected(node) ? [node] : []))
+      .join('path')
+      .attr('class', 'fan-profile-open')
+      .attr('d', function () {
+        return select(this.parentNode).select('.fan-arc').attr('d')
+      })
+      .attr('fill', 'none')
+      .attr('stroke', 'var(--md-sys-color-tertiary)')
+      .attr('stroke-width', 2)
+      .attr('stroke-dasharray', '5 3')
+      .attr('pointer-events', 'none')
+      .attr('aria-hidden', 'true')
+
+    return node =>
+      chartPersonLabel(node.person, {
+        showId: sharedIds.has(node.person?.gramps_id),
+        focusLabel: node.generation === 0 ? focusLabel : '',
+        openLabel: isInspected(node) ? openLabel : '',
+      })
+  }
+
   // Moves the arcs over `duration` milliseconds, and draws the names and
   // shows the menu button when they stop. `frame` maps where the arcs start to the current layout.
   _startMotion(frame, duration) {
@@ -533,7 +577,7 @@ export class FanChart {
       const {from, to} = arcMotion.get(this)
       const clamped = clampArc(interpolateArc(from, to, t))
       const cell = select(this)
-      cell.select('.fan-arc').attr('d', arc(clamped))
+      cell.selectAll('.fan-arc, .fan-profile-open').attr('d', arc(clamped))
       cell.select('.fan-side').attr('d', sideStripe(clamped))
     })
   }
@@ -549,7 +593,7 @@ export class FanChart {
 // `onClick(node)` with the node of the arc, and shows a preview of the person
 // while the pointer is on it. Without `interactive`, arcs have no click or
 // hover handling.
-function setFanInteraction(cells, {interactive, onClick}) {
+function setFanInteraction(cells, {interactive, onClick, personLabel}) {
   if (!interactive) {
     cells
       .style('cursor', null)
@@ -558,14 +602,29 @@ function setFanInteraction(cells, {interactive, onClick}) {
       .on('mouseleave', null)
     return
   }
+  const selectPerson = function (event, node) {
+    onClick(node)
+    fireEvent(this, 'pedigree:person-selected', {
+      grampsId: node.person?.gramps_id,
+    })
+  }
   cells
     .style('cursor', 'pointer')
-    .on('click', function (event, d) {
-      onClick(d)
-      fireEvent(this, 'pedigree:person-selected', {
-        grampsId: d.person?.gramps_id,
-      })
-    })
+    .attr('role', personLabel ? 'button' : null)
+    .attr('tabindex', personLabel ? 0 : null)
+    .attr('aria-label', personLabel ?? null)
+    .on('click', selectPerson)
+    .on(
+      'keydown',
+      personLabel
+        ? function (event, node) {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              selectPerson.call(this, event, node)
+            }
+          }
+        : null
+    )
     .on('mouseenter', function (event, d) {
       const grampsId = d.person?.gramps_id
       if (!grampsId || !isHoverDevice()) {

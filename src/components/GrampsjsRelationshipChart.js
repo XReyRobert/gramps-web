@@ -11,12 +11,14 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
       grampsId: {type: String},
       nameDisplayFormat: {type: String},
       canEdit: {type: Boolean},
+      closeFamily: {type: Boolean},
     }
   }
 
   constructor() {
     super()
     this.grampsId = ''
+    this.closeFamily = false
     this._chart = new RelationshipChart()
   }
 
@@ -31,7 +33,11 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
 
   willUpdate(changed) {
     super.willUpdate(changed)
-    if (!changed.has('data') && !changed.has('grampsId')) {
+    if (
+      !changed.has('data') &&
+      !changed.has('grampsId') &&
+      !changed.has('closeFamily')
+    ) {
       return
     }
     // A selected person who is not in the data yet is still being fetched, so
@@ -39,7 +45,10 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
     // contain them either, the chart is cleared.
     const root = this._graph.personByGrampsId(this.grampsId)
     if (root) {
-      this._requestRelationshipLayout(this._graph, root.handle)
+      const graph = this.closeFamily
+        ? this._graph.closeFamily(root.handle)
+        : this._graph
+      this._requestRelationshipLayout(graph, root.handle)
     } else if (changed.has('data')) {
       this._clearRelationshipLayout()
     }
@@ -59,6 +68,7 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
       nameDisplayFormat: this.nameDisplayFormat,
       ...getSymbols(this.appState.settings, s => this._(s)),
       canEdit: this.canEdit,
+      personContext: this.personContext,
       duration: chartTransitionDuration(),
       bboxWidth: this.containerWidth,
       bboxHeight: this.containerHeight,

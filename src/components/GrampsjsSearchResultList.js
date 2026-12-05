@@ -65,6 +65,7 @@ export class GrampsjsSearchResultList extends GrampsjsAppStateMixin(
       numberLoading: {type: Number},
       large: {type: Boolean},
       showTags: {type: Boolean},
+      showPersonIds: {type: Boolean},
       _tagsByHandle: {type: Object, state: true},
     }
   }
@@ -224,10 +225,11 @@ export class GrampsjsSearchResultList extends GrampsjsAppStateMixin(
   }
 
   _renderSecondary(obj) {
-    if (obj.secondary) {
+    const showId = this.showPersonIds && obj.object_type === 'person'
+    if (obj.secondary && !showId) {
       return obj.secondary
     }
-    if (this.date && obj.object?.change) {
+    if (this.date && obj.object?.change && !showId) {
       return html`<grampsjs-timedelta
         timestamp="${obj.object.change}"
         locale="${this.appState.i18n.lang}"
@@ -239,6 +241,9 @@ export class GrampsjsSearchResultList extends GrampsjsAppStateMixin(
       this.appState.i18n.strings,
       this.appState.settings
     ).trim()
+    if (showId) {
+      return [obj.object?.gramps_id, detail].filter(Boolean).join(' · ')
+    }
     if (detail?.length) {
       return detail
     }

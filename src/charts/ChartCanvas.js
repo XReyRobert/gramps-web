@@ -10,7 +10,12 @@ import {
 } from './animatedJoin.js'
 import {ChartViewport} from './ChartViewport.js'
 import {chartPalette} from './palette.js'
-import {drawChangedCards, updatePersonCardInteraction} from './personCard.js'
+import {
+  chartPersonLabel,
+  drawChangedCards,
+  personIdsWithSharedName,
+  updatePersonCardInteraction,
+} from './personCard.js'
 
 export const place = node => [node.x, node.y]
 
@@ -141,12 +146,17 @@ export class ChartCanvas {
       boxWidth,
       boxHeight,
     })
+    const personLabel =
+      interactive && settings.personContext
+        ? this._drawPersonContext(people, settings.personContext)
+        : undefined
     updatePersonCardInteraction(people, {
       interactive,
       canEdit,
       palette,
       boxWidth,
       boxHeight,
+      personLabel,
     })
     this.drawExtras(nodes, settings)
   }
@@ -170,6 +180,67 @@ export class ChartCanvas {
   }
 
   drawExtras() {}
+
+  _drawPersonContext(people, {inspectedId, focusLabel, openLabel}) {
+    const {boxWidth, boxHeight} = this.boxSize
+    const sharedIds = personIdsWithSharedName(
+      people.data().map(node => node.person)
+    )
+    const isInspected = node =>
+      Boolean(inspectedId) && node.person?.gramps_id === inspectedId
+    const isAmbiguous = node => sharedIds.has(node.person?.gramps_id)
+
+    people
+      .classed('tree-focus', node => this.isRootPerson(node))
+      .classed('profile-open', isInspected)
+      .selectAll('rect.person-context')
+      .data(
+        node => [
+          ...(this.isRootPerson(node) ? ['focus'] : []),
+          ...(isInspected(node) ? ['open'] : []),
+        ],
+        kind => kind
+      )
+      .join('rect')
+      .attr('class', kind => `person-context ${kind}`)
+      .attr('x', kind => -boxWidth / 2 + (kind === 'open' ? 3 : -2))
+      .attr('y', kind => -boxHeight / 2 + (kind === 'open' ? 3 : -2))
+      .attr('width', kind => boxWidth + (kind === 'open' ? -6 : 4))
+      .attr('height', kind => boxHeight + (kind === 'open' ? -6 : 4))
+      .attr('rx', kind => (kind === 'open' ? 6 : 10))
+      .attr('fill', 'none')
+      .attr('stroke', kind =>
+        kind === 'open'
+          ? 'var(--md-sys-color-tertiary)'
+          : 'var(--md-sys-color-primary)'
+      )
+      .attr('stroke-width', 2)
+      .attr('stroke-dasharray', kind => (kind === 'open' ? '5 3' : null))
+      .attr('pointer-events', 'none')
+      .attr('aria-hidden', 'true')
+
+    people
+      .selectAll('text.person-record-id')
+      .data(node => (isAmbiguous(node) ? [node.person.gramps_id] : []))
+      .join('text')
+      .attr('class', 'person-record-id')
+      .attr('x', boxWidth / 2 - 9)
+      .attr('y', -boxHeight / 2 + 14)
+      .attr('text-anchor', 'end')
+      .attr('font-size', 10)
+      .attr('font-weight', 600)
+      .attr('fill', 'var(--md-sys-color-on-surface-variant)')
+      .attr('pointer-events', 'none')
+      .attr('aria-hidden', 'true')
+      .text(id => id)
+
+    return node =>
+      chartPersonLabel(node.person, {
+        showId: isAmbiguous(node),
+        focusLabel: this.isRootPerson(node) ? focusLabel : '',
+        openLabel: isInspected(node) ? openLabel : '',
+      })
+  }
 
   get fadesLinks() {
     return false

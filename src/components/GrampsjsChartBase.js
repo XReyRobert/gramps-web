@@ -26,6 +26,7 @@ export class GrampsjsChartBase extends GrampsjsChartCanvasMixin(
   static get properties() {
     return {
       data: {type: Array},
+      personContext: {attribute: false},
       containerWidth: {type: Number},
       containerHeight: {type: Number},
     }

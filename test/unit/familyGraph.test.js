@@ -123,6 +123,32 @@ describe('FamilyGraph', () => {
     expect(graph.people()).toEqual([R, S])
   })
 
+  it('limits the close graph to returned people in the focus person’s families', () => {
+    const birth = family('birth', 'F', 'M', [childRef('R'), childRef('J')])
+    const adoptive = family('adoptive', 'D', 'E', [childRef('R', 'Adopted')])
+    const root = {
+      ...R,
+      extended: {
+        ...R.extended,
+        primary_parent_family: birth,
+        parent_families: [birth, adoptive],
+      },
+    }
+    const related = ['J', 'S', 'T', 'A', 'B', 'C', 'F', 'M', 'D']
+    const extended = new FamilyGraph([
+      root,
+      ...['G', 'Q', 'Y', ...related].map(handle => ({handle})),
+    ])
+    const close = extended.closeFamily('R')
+    expect(close.people().map(person => person.handle)).toEqual([
+      'R',
+      ...related,
+    ])
+    expect(close.person('E')).toBeUndefined()
+    expect(close.parentFamilies('R')).toEqual([birth, adoptive])
+    expect(extended.person('G')).toBeDefined()
+  })
+
   it('indexes the families people refer to', () => {
     expect(graph.family('f2')).toBe(f2)
     expect(graph.family('fP')).toBe(fParents)

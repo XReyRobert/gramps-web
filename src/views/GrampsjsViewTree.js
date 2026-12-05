@@ -1,5 +1,6 @@
 import {css, html, nothing} from 'lit'
 import {keyed} from 'lit/directives/keyed.js'
+import {guard} from 'lit/directives/guard.js'
 import {map} from 'lit/directives/map.js'
 import {repeat} from 'lit/directives/repeat.js'
 
@@ -121,7 +122,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
           margin: 20px clamp(12px, 2.4vw, 36px);
           --grampsjs-chart-height: max(
             300px,
-            calc(var(--grampsjs-content-height) - 116px)
+            calc(var(--grampsjs-content-height) - 152px)
           );
         }
 
@@ -134,7 +135,43 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
           margin-bottom: 12px;
         }
 
+        .tree-context {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 8px 18px;
+          margin-bottom: 10px;
+          min-height: 30px;
+          color: var(--md-sys-color-on-surface-variant);
+          font-size: 13px;
+        }
+
+        .tree-context grampsjs-pill-toggle {
+          --grampsjs-pill-toggle-margin: 0;
+          --grampsjs-pill-toggle-padding: 5px 12px;
+          --grampsjs-pill-toggle-font-size: 13px;
+        }
+
+        .context-key {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+        }
+
+        .context-swatch {
+          box-sizing: border-box;
+          width: 14px;
+          height: 11px;
+          border: 2px solid var(--md-sys-color-primary);
+          border-radius: 3px;
+        }
+
+        .context-swatch.profile {
+          border: 2px dashed var(--md-sys-color-tertiary);
+        }
+
         #tabs {
+          flex: 1 1 340px;
           min-width: 0;
           max-width: 100%;
           overflow-x: auto;
@@ -356,6 +393,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       _panelPersonId: {type: String, state: true},
       _panelFamilyId: {type: String, state: true},
       _panelFamilyEdit: {state: true},
+      _relationshipScope: {state: true},
     }
   }
 
@@ -382,6 +420,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._panelPersonId = ''
     this._panelFamilyId = ''
     this._panelFamilyEdit = false
+    this._relationshipScope = 'close'
     this._centrePersonId = ''
     // The timers of number settings waiting to be saved, by setting key
     this._settingTimers = new Map()
@@ -505,7 +544,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     const url = chartDataUrl(
       this.definition,
       this.grampsId,
-      this.settingValues,
+      {...this.settingValues, closeFamily: this._relationshipScope === 'close'},
       this.appState?.i18n?.lang,
       [...this._branches.values()]
     )
@@ -557,12 +596,14 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         <div id="tabs">${this.renderTabs()}</div>
         <grampsjs-form-select-object
           objectType="person"
+          showPersonIds
           .appState=${this.appState}
           .label=${this._('Search %s', this._('People'))}
           .iconPath=${mdiMagnify}
           @select-object:changed=${this._findPerson}
         ></grampsjs-form-select-object>
       </div>
+      ${this._renderTreeContext()}
       <div class="tree-workspace ${this._panelPersonId ? 'with-person' : ''}">
         <div class="tree-canvas">
           <div id="controls">${this.renderControls()}</div>
@@ -585,6 +626,41 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
             .appState="${this.appState}"
           ></grampsjs-tree-chart-add-person>`
         : ''}
+    `
+  }
+
+  _renderTreeContext() {
+    return html`
+      <div class="tree-context">
+        ${this.chart === 'relationship'
+          ? html`
+              <grampsjs-pill-toggle
+                muted
+                ariaLabel=${this._('Family scope')}
+                .options=${[
+                  {value: 'close', label: this._('Close family')},
+                  {value: 'extended', label: this._('Extended family')},
+                ]}
+                .selected=${this._relationshipScope}
+                @pill-toggle:change=${event => {
+                  this._relationshipScope = event.detail.value
+                }}
+              ></grampsjs-pill-toggle>
+            `
+          : ''}
+        <span class="context-key">
+          <span class="context-swatch" aria-hidden="true"></span>
+          ${this._('Tree focus')}
+        </span>
+        ${this._panelPersonId
+          ? html`
+              <span class="context-key">
+                <span class="context-swatch profile" aria-hidden="true"></span>
+                ${this._('Profile open')}
+              </span>
+            `
+          : ''}
+      </div>
     `
   }
 
@@ -613,7 +689,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
                   color="currentColor"
                 >
                 </grampsjs-icon>
-                ${this._('Center on selected person')}
+                ${this._('Center tree on this person')}
               </md-text-button>`}
           <md-icon-button
             aria-label=${this._('Close')}
@@ -759,6 +835,12 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         appState: this.appState,
         state: this._chartState,
         expanded: this._expanded,
+        closeFamily: this._relationshipScope === 'close',
+        personContext: guard([this._panelPersonId, this.appState.i18n], () => ({
+          inspectedId: this._panelPersonId,
+          focusLabel: this._('Tree focus'),
+          openLabel: this._('Profile open'),
+        })),
       })
     )
     if (!definition.editable) {

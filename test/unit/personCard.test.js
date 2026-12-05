@@ -2,8 +2,10 @@ import {afterEach, beforeEach, describe, it, expect} from 'vitest'
 import {create} from 'd3-selection'
 import {
   appendPersonCard,
+  chartPersonLabel,
   clearPersonCardInteraction,
   drawChangedCards,
+  personIdsWithSharedName,
   setPersonCardInteraction,
 } from '../../src/charts/personCard.js'
 import {chartPalette} from '../../src/charts/palette.js'
@@ -188,6 +190,30 @@ describe('appendPersonCard', () => {
     expect(cards.full.querySelectorAll('.add-person-btn')).toHaveLength(1)
     click(cards.full)
     expect(selected).toEqual([])
+  })
+})
+
+describe('person identity in the tree', () => {
+  const first = {...people.full, gramps_id: 'I1'}
+  const second = {
+    gramps_id: 'I2',
+    profile: {name_given: 'ANNA', name_surname: ' Berg  '},
+  }
+
+  it('finds different records with the same name and skips repeated cards of one record', () => {
+    expect(personIdsWithSharedName([first, first])).toEqual(new Set())
+    expect(personIdsWithSharedName([first, first, second])).toEqual(
+      new Set(['I1', 'I2'])
+    )
+  })
+
+  it('announces dates, ID, and chart roles when relevant', () => {
+    expect(chartPersonLabel(first, {focusLabel: 'Tree focus'})).toBe(
+      'Anna Berg, Tree focus'
+    )
+    expect(
+      chartPersonLabel(first, {showId: true, openLabel: 'Profile open'})
+    ).toBe('Anna Berg, I1, 1900 – 1980, Profile open')
   })
 })
 

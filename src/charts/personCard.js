@@ -12,6 +12,45 @@ import {SYMBOL_SETS, SYMBOL_SET_DEFAULT} from '../symbols.js'
 // shown in several cards
 let imagePatternCount = 0
 
+// Multiple appearances of the same record do not make a name ambiguous.
+export function personIdsWithSharedName(people) {
+  const firstByName = new Map()
+  const sharedIds = new Set()
+  for (const person of people) {
+    const id = person?.gramps_id
+    const {name_given: given, name_surname: surname} = person?.profile ?? {}
+    const name = [given, surname]
+      .filter(Boolean)
+      .join(' ')
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (!name || !id) continue
+    const first = firstByName.get(name)
+    if (!first) {
+      firstByName.set(name, id)
+    } else if (first !== id) {
+      sharedIds.add(first)
+      sharedIds.add(id)
+    }
+  }
+  return sharedIds
+}
+
+export function chartPersonLabel(person, {showId, focusLabel, openLabel} = {}) {
+  const profile = person?.profile ?? {}
+  const {name_given: given, name_surname: surname, birth, death} = profile
+  const id = person?.gramps_id ?? profile.gramps_id
+  const name = [given, surname].filter(Boolean).join(' ')
+  const dates = showId
+    ? [birth?.date, death?.date].filter(Boolean).join(' – ')
+    : ''
+  return [name || id, name && showId ? id : '', dates, focusLabel, openLabel]
+    .filter(Boolean)
+    .join(', ')
+}
+
 // Shortens `s` to fit `length` pixels, estimating the character width
 function clipString(s, length) {
   if (!s) {
@@ -147,6 +186,7 @@ export function setPersonCardInteraction(
     boxHeight = 90,
     canEdit = false,
     palette = chartPalette,
+    personLabel,
   }
 ) {
   const grampsIdOf = d => profile(d)?.gramps_id
@@ -162,6 +202,7 @@ export function setPersonCardInteraction(
     .attr('role', d => (canSelect(d) ? 'button' : null))
     .attr('aria-label', d => {
       if (!canSelect(d)) return null
+      if (personLabel) return personLabel(d)
       const {name_given: given, name_surname: surname} = profile(d)
       return [given, surname].filter(Boolean).join(' ') || grampsIdOf(d)
     })
@@ -270,7 +311,14 @@ export function drawChangedCards(
 // have a `person` and a `handle`, or removes them without `interactive`
 export function updatePersonCardInteraction(
   nodes,
-  {interactive, canEdit, palette = chartPalette, boxWidth, boxHeight}
+  {
+    interactive,
+    canEdit,
+    palette = chartPalette,
+    boxWidth,
+    boxHeight,
+    personLabel,
+  }
 ) {
   if (!interactive) {
     clearPersonCardInteraction(nodes)
@@ -283,6 +331,7 @@ export function updatePersonCardInteraction(
     boxHeight,
     canEdit,
     palette,
+    personLabel,
   })
 }
 

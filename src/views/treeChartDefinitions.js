@@ -214,7 +214,15 @@ export const chartDefinitions = {
       rules: treeRules(grampsId, ancestors + 1, 2, branches),
       extend: treeExtend,
     }),
-    render: ({grampsId, values, data, canEdit, appState, expanded}) => html`
+    render: ({
+      grampsId,
+      values,
+      data,
+      canEdit,
+      appState,
+      expanded,
+      personContext,
+    }) => html`
       <grampsjs-tree-chart
         ancestors
         grampsId=${grampsId}
@@ -225,6 +233,7 @@ export const chartDefinitions = {
         ?canEdit="${canEdit}"
         .data=${data}
         .expanded=${expanded}
+        .personContext=${personContext}
         .appState="${appState}"
       >
       </grampsjs-tree-chart>
@@ -244,7 +253,15 @@ export const chartDefinitions = {
       rules: treeRules(grampsId, 2, descendants + 1, branches),
       extend: treeExtend,
     }),
-    render: ({grampsId, values, data, canEdit, appState, expanded}) => html`
+    render: ({
+      grampsId,
+      values,
+      data,
+      canEdit,
+      appState,
+      expanded,
+      personContext,
+    }) => html`
       <grampsjs-tree-chart
         descendants
         grampsId=${grampsId}
@@ -255,6 +272,7 @@ export const chartDefinitions = {
         ?canEdit="${canEdit}"
         .data=${data}
         .expanded=${expanded}
+        .personContext=${personContext}
         gapX="60"
         .appState="${appState}"
       >
@@ -276,7 +294,15 @@ export const chartDefinitions = {
       rules: treeRules(grampsId, ancestors + 1, descendants + 1, branches),
       extend: treeExtend,
     }),
-    render: ({grampsId, values, data, canEdit, appState, expanded}) => html`
+    render: ({
+      grampsId,
+      values,
+      data,
+      canEdit,
+      appState,
+      expanded,
+      personContext,
+    }) => html`
       <grampsjs-tree-chart
         ancestors
         descendants
@@ -288,6 +314,7 @@ export const chartDefinitions = {
         ?canEdit="${canEdit}"
         .data=${data}
         .expanded=${expanded}
+        .personContext=${personContext}
         gapX="60"
         .appState="${appState}"
       >
@@ -310,17 +337,32 @@ export const chartDefinitions = {
     editable: true,
     zoomable: true,
     exportable: true,
-    request: (grampsId, {separation}) => ({
+    request: (grampsId, {separation, closeFamily}) => ({
       rules: {
         function: 'or',
-        rules: [{name: 'DegreesOfSeparation', values: [grampsId, separation]}],
+        rules: [
+          {
+            name: 'DegreesOfSeparation',
+            values: [grampsId, closeFamily ? 2 : separation],
+          },
+        ],
       },
       // The chart also shows other parent families, such as adoptive parents
       extend: `${treeExtend},parent_family_list`,
     }),
-    render: ({grampsId, values, data, canEdit, appState}) => html`
+    render: ({
+      grampsId,
+      values,
+      data,
+      canEdit,
+      appState,
+      closeFamily,
+      personContext,
+    }) => html`
       <grampsjs-relationship-chart
         grampsId=${grampsId}
+        ?closeFamily=${closeFamily}
+        .personContext=${personContext}
         nameDisplayFormat=${values.nameDisplayFormat}
         ?canEdit="${canEdit}"
         .data=${data}
@@ -342,9 +384,10 @@ export const chartDefinitions = {
       rules: treeRules(grampsId, ancestors + 1, 2),
       extend: treeExtend,
     }),
-    render: ({grampsId, values, data, appState, state}) => html`
+    render: ({grampsId, values, data, appState, state, personContext}) => html`
       <grampsjs-fan-chart
         grampsId=${grampsId}
+        .personContext=${personContext}
         depth=${values.ancestors + 1}
         .data=${data}
         .appState="${appState}"

@@ -93,6 +93,16 @@ describe('chart definitions', () => {
     expect(url).toContain('locale=de')
   })
 
+  it('bounds the close-family request and keeps the configured extended degree', () => {
+    const {relationship} = chartDefinitions
+    const values = chartSettingValues(relationship, {relationshipChartAnc: 8})
+    const degrees = closeFamily =>
+      rulesOf(chartDataUrl(relationship, 'I1', {...values, closeFamily}, 'en'))
+        .rules[0].values
+    expect(degrees(true)).toEqual(['I1', 2])
+    expect(degrees(false)).toEqual(['I1', 8])
+  })
+
   it('passes the app state to every chart', () => {
     const appState = {settings: {symbolSet: 'text'}, i18n: {lang: 'en'}}
     for (const [name, definition] of Object.entries(chartDefinitions)) {

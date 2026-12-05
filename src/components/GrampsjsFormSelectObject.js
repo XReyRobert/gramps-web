@@ -63,6 +63,7 @@ class GrampsjsFormSelectObject extends GrampsjsAppStateMixin(LitElement) {
       disabled: {type: Boolean},
       hideButton: {type: Boolean},
       initialQuery: {type: String},
+      showPersonIds: {type: Boolean},
       iconPath: {type: String},
       allowNew: {type: Boolean},
       filter: {attribute: false},
@@ -123,6 +124,7 @@ class GrampsjsFormSelectObject extends GrampsjsAppStateMixin(LitElement) {
         objectType="${this.objectType}"
         .excludeHandles="${this._handleList()}"
         .filter="${this.filter}"
+        ?showPersonIds=${this.showPersonIds}
         .appState="${this.appState}"
         @select-object:selected="${this._handleSelected}"
       ></grampsjs-object-picker-dialog>

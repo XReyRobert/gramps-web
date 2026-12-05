@@ -128,4 +128,25 @@ export class FamilyGraph {
   children(handle) {
     return this.childRelations(handle).map(child => child.handle)
   }
+
+  // Keep the focus person's parent and partner families, including its
+  // siblings and children. Only people in the API response can be shown.
+  closeFamily(handle) {
+    const families = [
+      ...this.parentFamilies(handle),
+      ...this.partnerFamilies(handle).filter(
+        family =>
+          family.father_handle === handle || family.mother_handle === handle
+      ),
+    ]
+    const members = new Set([handle])
+    for (const family of families) {
+      members.add(family.father_handle)
+      members.add(family.mother_handle)
+      for (const child of family.child_ref_list ?? []) members.add(child.ref)
+    }
+    return new FamilyGraph(
+      this.people().filter(person => members.has(person.handle))
+    )
+  }
 }

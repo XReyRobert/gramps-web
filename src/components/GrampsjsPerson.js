@@ -198,6 +198,9 @@ export class GrampsjsPerson extends GrampsjsObject {
         ></grampsjs-edit-gender>
         ${this._displayName()}
       </h2>
+      ${this.embedded && this.data.gramps_id
+        ? html`<small>${this.data.gramps_id}</small>`
+        : ''}
       ${this._renderBirth()} ${this._renderDeath()} ${this._renderRelation()}
       ${this.preview ? '' : this._renderButtons()}
     `

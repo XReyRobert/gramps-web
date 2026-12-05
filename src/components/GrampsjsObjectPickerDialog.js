@@ -173,6 +173,7 @@ class GrampsjsObjectPickerDialog extends GrampsjsAppStateMixin(LitElement) {
   static get properties() {
     return {
       objectType: {type: String},
+      showPersonIds: {type: Boolean},
       excludeHandles: {type: Array},
       filter: {attribute: false},
       _data: {type: Array},
@@ -227,6 +228,7 @@ class GrampsjsObjectPickerDialog extends GrampsjsAppStateMixin(LitElement) {
               ${this._renderPills()}
               <grampsjs-search-result-list
                 selectable
+                ?showPersonIds=${this.showPersonIds}
                 .data="${this._data}"
                 .appState="${this.appState}"
                 .textEmpty="${this._renderEmptyState()}"

@@ -145,6 +145,7 @@ class GrampsjsTreeChart extends GrampsjsChartBase {
       nameDisplayFormat: this.nameDisplayFormat,
       ...getSymbols(this.appState.settings, s => this._(s)),
       canEdit: this.canEdit,
+      personContext: this.personContext,
       duration: chartTransitionDuration(),
     }
   }

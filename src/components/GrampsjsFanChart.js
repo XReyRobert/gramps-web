@@ -77,6 +77,7 @@ class GrampsjsFanChart extends GrampsjsChartBase {
     return {
       color: this.color || 'default',
       nameDisplayFormat: this.nameDisplayFormat,
+      personContext: this.personContext,
       otherLabel: this._('Other'),
       childrenButton: this._children().length > 0,
       childrenLabel: this._('Children'),

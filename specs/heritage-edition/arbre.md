@@ -10,6 +10,10 @@ relations:
 artifacts:
   - type: file
     path: src/views/GrampsjsViewTree.js
+  - type: file
+    path: src/charts/model/FamilyGraph.js
+  - type: file
+    path: src/charts/ChartCanvas.js
 ---
 
 # Explorer l’arbre interactif
@@ -20,6 +24,12 @@ La vue Arbre doit représenter les personnes et leurs liens de parenté et
 d’union autour d’une personne centrale. L’utilisateur doit pouvoir déplacer
 la vue, zoomer, rechercher une personne par son nom, afficher sa fiche en la
 sélectionnant et recentrer l’arbre sur elle.
+
+Le graphe de relations s’ouvre sur la famille proche de la personne centrale.
+La famille élargie reste accessible et utilise le degré de séparation
+configuré. L’arbre distingue la personne centrale de celle dont la fiche est
+ouverte. La recherche montre les identifiants Gramps et les dates disponibles.
+Les cartes de personnes homonymes affichent aussi leur identifiant.
 
 L’arbre et sa recherche doivent respecter les permissions de consultation et
 les règles de confidentialité de Gramps Web.
