@@ -5,6 +5,7 @@ import '@material/web/iconbutton/icon-button.js'
 import {mdiLinkOff, mdiLinkPlus, mdiPencil, mdiPlus} from '@mdi/js'
 
 import {fireEvent, objectIconPath} from '../util.js'
+import {familyLinkContext} from '../util/familyLinks.js'
 import './GrampsjsIcon.js'
 import './GrampsjsObjectLink.js'
 import './GrampsjsFormEditFamily.js'
@@ -12,6 +13,7 @@ import './GrampsjsFormNewPerson.js'
 import './GrampsjsFormPersonRef.js'
 import {GrampsjsObject} from './GrampsjsObject.js'
 import {getSymbols} from '../symbols.js'
+import {saveEmbeddedObjectForm} from './GrampsjsObjectForm.js'
 
 export class GrampsjsFamily extends GrampsjsObject {
   static get styles() {
@@ -38,6 +40,11 @@ export class GrampsjsFamily extends GrampsjsObject {
             display: flex;
             align-items: center;
             flex-shrink: 0;
+          }
+
+          .family-id {
+            margin-top: -0.5em;
+            color: var(--grampsjs-text-secondary-color);
           }
         }
       `,
@@ -72,6 +79,11 @@ export class GrampsjsFamily extends GrampsjsObject {
   renderProfile() {
     return html`
       <h2>${this._renderTitle()}</h2>
+      ${this.embedded
+        ? html`<p class="family-id">
+            ${this._('Family')} ${this.data.gramps_id}
+          </p>`
+        : ''}
       ${this._renderParent('father', this._parentLabel('father'))}
       ${this._renderParent('mother', this._parentLabel('mother'))}
       ${this._renderMarriageBlock()}
@@ -252,8 +264,10 @@ export class GrampsjsFamily extends GrampsjsObject {
       <grampsjs-form-personref
         @object:save="${e => this._handleParentChanged(e, parent)}"
         @object:cancel="${this._handleCancelDialog}"
+        ?noReset=${this.embedded}
         .appState="${this.appState}"
         dialogTitle="${this._('Select an existing person')}"
+        dialogContext=${this._linkEditContext}
       >
       </grampsjs-form-personref>
     `
@@ -261,9 +275,7 @@ export class GrampsjsFamily extends GrampsjsObject {
 
   _handleParentChanged(e, parent) {
     const handle = e.detail.data?.ref ?? ''
-    const updatedFamily = {[`${parent}_handle`]: handle}
-    fireEvent(this, 'edit:action', {action: 'updateProp', data: updatedFamily})
-    this.dialogContent = ''
+    this._saveFamilyEdit(e, {[`${parent}_handle`]: handle})
   }
 
   _handleEditFamily() {
@@ -275,8 +287,10 @@ export class GrampsjsFamily extends GrampsjsObject {
       <grampsjs-form-edit-family
         @object:save="${this._handleSaveDetails}"
         @object:cancel="${this._handleCancelDialog}"
+        ?noReset=${this.embedded}
         .appState="${this.appState}"
         .data=${data}
+        dialogContext=${this._linkEditContext}
       >
       </grampsjs-form-edit-family>
     `
@@ -297,9 +311,27 @@ export class GrampsjsFamily extends GrampsjsObject {
   }
 
   _handleSaveDetails(e) {
-    fireEvent(this, 'edit:action', {action: 'updateProp', data: e.detail.data})
-    e.preventDefault()
-    e.stopPropagation()
+    this._saveFamilyEdit(e, e.detail.data)
+  }
+
+  get _linkEditContext() {
+    if (!this.embedded) return ''
+    return familyLinkContext(
+      this._('Family'),
+      this.data.gramps_id,
+      this.data.profile
+    )
+  }
+
+  async _saveFamilyEdit(e, data) {
+    const action = {action: 'updateProp', data}
+    if (this.embedded && e.type === 'object:save') {
+      if (!(await saveEmbeddedObjectForm(this, e, action))) return
+    } else {
+      e.preventDefault()
+      e.stopPropagation()
+      fireEvent(this, 'edit:action', action)
+    }
     this.dialogContent = ''
   }
 }

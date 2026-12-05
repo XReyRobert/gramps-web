@@ -11,6 +11,7 @@ class GrampsjsFormNewPartnerFamily extends GrampsjsObjectForm {
       ...super.properties,
       personRole: {type: String},
       personHandle: {type: String},
+      requirePartner: {type: Boolean},
     }
   }
 
@@ -18,10 +19,12 @@ class GrampsjsFormNewPartnerFamily extends GrampsjsObjectForm {
     super()
     this.personRole = 'father'
     this.personHandle = ''
+    this.requirePartner = false
   }
 
   get isValid() {
     const partnerHandle = this.data?.partner_handle
+    if (this.requirePartner && !partnerHandle) return false
     if (
       this.personHandle &&
       partnerHandle &&
@@ -44,8 +47,7 @@ class GrampsjsFormNewPartnerFamily extends GrampsjsObjectForm {
 
   _handleFormData(e) {
     super._handleFormData(e)
-    const originalTarget = e.composedPath()[0]
-    if (originalTarget.id === 'partner-list') {
+    if (e.composedPath()[0].id === 'partner-list') {
       const [handle] = e.detail.data
       if (handle) {
         this.data = {...this.data, partner_handle: handle}
@@ -58,10 +60,11 @@ class GrampsjsFormNewPartnerFamily extends GrampsjsObjectForm {
   }
 
   _handleDialogSave() {
+    if (this.saving) return
     fireEvent(this, 'object:save', {
       data: {...this.data, role: this.personRole},
     })
-    this._reset()
+    if (!this.noReset) this._reset()
   }
 
   renderForm() {
@@ -72,7 +75,9 @@ class GrampsjsFormNewPartnerFamily extends GrampsjsObjectForm {
         objectType="person"
         .appState="${this.appState}"
         id="partner"
-        label="${this._partnerLabel}"
+        label="${this.requirePartner
+          ? this._('Select a partner')
+          : this._partnerLabel}"
       ></grampsjs-form-select-object-list>
 
       <grampsjs-form-select-type

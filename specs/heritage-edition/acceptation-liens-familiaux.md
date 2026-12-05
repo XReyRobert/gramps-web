@@ -20,6 +20,9 @@ artifacts:
   rattacher un parent, un enfant et un conjoint lors de trois essais séparés.
   Chaque lien est visible dans l’arbre et depuis les fiches concernées
   après enregistrement et rechargement.
+- Les commandes d’ajout sont visibles dans la section des liens de la
+  fiche. Le formulaire identifie la famille cible ou indique qu’il crée
+  une nouvelle famille avant la validation.
 - Sur une personne ayant plusieurs familles, le compte peut choisir une
   famille puis, dans deux essais séparés, corriger une personne liée et
   modifier un type de lien compatible avec Gramps. Les autres liens sont

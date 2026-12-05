@@ -29,6 +29,7 @@ export class GrampsjsChildren extends GrampsjsEditableList {
       profile: {type: Array},
       highlightId: {type: String},
       extended: {type: Array},
+      familyContext: {type: String},
     }
   }
 
@@ -37,6 +38,7 @@ export class GrampsjsChildren extends GrampsjsEditableList {
     this.profile = []
     this.highlightId = ''
     this.extended = []
+    this.familyContext = ''
     this.hasShare = true
     this.hasEdit = true
     this.hasReorder = true
@@ -104,6 +106,7 @@ export class GrampsjsChildren extends GrampsjsEditableList {
         .appState="${this.appState}"
         objType="${this.objType}"
         dialogTitle=${this._('Add existing child to family')}
+        dialogContext=${this.familyContext}
       >
       </grampsjs-form-childref>
     `
@@ -124,6 +127,7 @@ export class GrampsjsChildren extends GrampsjsEditableList {
         .data="${childRef}"
         objType="${this.objType}"
         dialogTitle=${this._('Edit the child reference')}
+        dialogContext=${this.familyContext}
       >
       </grampsjs-form-childref>
     `

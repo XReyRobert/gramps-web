@@ -3,7 +3,7 @@ import {html} from 'lit'
 import './GrampsjsFormSelectObjectList.js'
 import './GrampsjsFormSelectType.js'
 import {GrampsjsObjectForm} from './GrampsjsObjectForm.js'
-import {fireEvent} from '../util.js'
+import {familyLinkContext} from '../util/familyLinks.js'
 
 class GrampsjsFormAddPersonToFamily extends GrampsjsObjectForm {
   _handleFormData(e) {
@@ -24,9 +24,18 @@ class GrampsjsFormAddPersonToFamily extends GrampsjsObjectForm {
     return !!this.data?.familyHandle
   }
 
-  _handleDialogSave() {
-    fireEvent(this, 'object:save', {data: this.data})
-    this._reset()
+  _showSelectedFamily(e) {
+    if (!this.noReset) return
+    const family = e.detail.objects[0]?.object
+    if (!family?.gramps_id) {
+      this.dialogContext = ''
+      return
+    }
+    this.dialogContext = familyLinkContext(
+      this._('Family'),
+      family.gramps_id,
+      family.profile
+    )
   }
 
   renderForm() {
@@ -39,6 +48,8 @@ class GrampsjsFormAddPersonToFamily extends GrampsjsObjectForm {
         id="family-select"
         label="${this._('Select')}"
         class="edit"
+        @select-object:changed=${this._showSelectedFamily}
+        @object-list:changed=${this._showSelectedFamily}
       ></grampsjs-form-select-object-list>
       <grampsjs-form-select-type
         required

@@ -819,6 +819,7 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
           .data=${this.data?.child_ref_list}
           .profile=${this.data?.profile?.children}
           .extended=${this.data?.extended?.children || []}
+          .familyContext=${this.embedded ? this._linkEditContext : ''}
           ?edit="${this.edit}"
           ?embedded=${this.embedded}
         ></grampsjs-children>`

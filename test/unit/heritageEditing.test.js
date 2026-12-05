@@ -3,6 +3,7 @@ import {render} from 'lit'
 
 import {GrampsjsViewFamily} from '../../src/views/GrampsjsViewFamily.js'
 import {GrampsjsViewPerson} from '../../src/views/GrampsjsViewPerson.js'
+import {GrampsjsRelationships} from '../../src/components/GrampsjsRelationships.js'
 
 function embed(view) {
   view.embedded = true
@@ -52,5 +53,97 @@ describe('Heritage editing', () => {
         child_ref_list: [...family.child_ref_list, newChild],
       }
     )
+  })
+
+  it('only adds a child to the chosen family and sends the chosen relationship types', async () => {
+    const view = embed(new GrampsjsViewPerson())
+    view._data = {handle: 'person', gender: 0}
+    vi.spyOn(view, '_updateData').mockResolvedValue()
+    view.appState.apiGet = vi.fn().mockResolvedValue({
+      data: {
+        father_handle: 'partner',
+        mother_handle: 'person',
+        child_ref_list: [{ref: 'sibling'}],
+        profile: {gramps_id: 'F2'},
+      },
+    })
+    const detail = {
+      action: 'addFamilyChild',
+      data: {familyHandle: 'second-family', ref: 'child', mrel: 'Adopted'},
+    }
+
+    view.handleEditAction({detail})
+    await expect(detail.result).resolves.toBe(true)
+    expect(view.appState.apiGet).toHaveBeenCalledExactlyOnceWith(
+      '/api/families/second-family'
+    )
+    expect(view.appState.apiPut).toHaveBeenCalledExactlyOnceWith(
+      '/api/families/second-family',
+      {
+        _class: 'Family',
+        father_handle: 'partner',
+        mother_handle: 'person',
+        child_ref_list: [
+          {ref: 'sibling'},
+          {_class: 'ChildRef', ref: 'child', frel: 'Birth', mrel: 'Adopted'},
+        ],
+      }
+    )
+  })
+
+  it('refuses to fill a parent slot that was filled after the panel loaded', async () => {
+    const view = embed(new GrampsjsViewPerson())
+    view._data = {handle: 'person'}
+    view.appState.apiGet = vi.fn().mockResolvedValue({
+      data: {
+        father_handle: 'parent',
+        child_ref_list: [{ref: view._data.handle}],
+      },
+    })
+    const detail = {
+      action: 'addFamilyParent',
+      data: {familyHandle: 'family', role: 'father', ref: 'another-parent'},
+    }
+
+    view.handleEditAction({detail})
+    await expect(detail.result).resolves.toBe(false)
+    expect(view.appState.apiPut).not.toHaveBeenCalled()
+  })
+
+  it('keeps the family dialog open and saves exactly once after a successful retry', async () => {
+    const links = embed(new GrampsjsRelationships())
+    const form = {saving: false, saveError: ''}
+    const action = {
+      currentTarget: form,
+      detail: {data: {ref: 'child', mrel: 'Adopted'}},
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    }
+    links.dialogContent = 'child form'
+    let failed = true
+    const save = vi.fn(e => {
+      if (failed) e.detail.error = 'The server refused the link.'
+      e.detail.result = Promise.resolve(!failed)
+    })
+    links.addEventListener('edit:action', save)
+
+    await links._submitFamilyAction(action, 'addFamilyChild', {
+      familyHandle: 'family',
+    })
+    expect(form.saveError).toBe('The server refused the link.')
+    expect(links.dialogContent).toBe('child form')
+
+    failed = false
+    await links._submitFamilyAction(action, 'addFamilyChild', {
+      familyHandle: 'family',
+    })
+    expect(form.saveError).toBe('')
+    expect(links.dialogContent).toBe('')
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save.mock.calls[1][0].detail.data).toEqual({
+      familyHandle: 'family',
+      ref: 'child',
+      mrel: 'Adopted',
+    })
   })
 })

@@ -18,7 +18,16 @@ import {
   toWritableObject,
 } from '../util.js'
 import {clearDraftsWithPrefix} from '../api.js'
+import {hasDuplicateFamilyMembers} from '../util/familyLinks.js'
 import '../components/GrampsjsObjectActions.js'
+
+const personFamilyActions = new Set([
+  'addPersonToExistingFamily',
+  'newParentFamily',
+  'newPartnerFamily',
+  'addFamilyParent',
+  'addFamilyChild',
+])
 
 const editTitle = {
   person: 'Edit Person',
@@ -367,6 +376,15 @@ export class GrampsjsViewObject extends GrampsjsView {
   }
 
   handleEditAction(e) {
+    if (
+      this._className === 'person' &&
+      personFamilyActions.has(e.detail.action)
+    ) {
+      if (this.embedded && !this.canEdit) return
+      this._embeddedError = ''
+      this._setEmbeddedActionResult(e.detail, this._savePersonFamily(e.detail))
+      return
+    }
     if (this.embedded) {
       if (!this.edit || !this.canEdit) return
       this._embeddedError = ''
@@ -684,113 +702,118 @@ export class GrampsjsViewObject extends GrampsjsView {
         'citation_list'
       )
     } else if (e.detail.action === 'updateProp') {
-      this.updateProp(
-        this._data,
-        this._className,
-        e.detail.data,
-        e.detail.editorDraftPrefix
+      this._setEmbeddedActionResult(
+        e.detail,
+        this.updateProp(
+          this._data,
+          this._className,
+          e.detail.data,
+          e.detail.editorDraftPrefix
+        )
       )
-    } else if (e.detail.action === 'addPersonToExistingFamily') {
-      const {familyHandle, frel, mrel} = e.detail.data
-      const personHandle = this._data.handle
-      this.appState.apiGet(`/api/families/${familyHandle}`).then(result => {
-        if ('data' in result) {
-          const family = toWritableObject(result.data)
-          // Prevent adding the person as a child to a family where they are already a parent
-          if (
-            family.father_handle === personHandle ||
-            family.mother_handle === personHandle
-          ) {
-            fireEvent(this, 'grampsjs:error', {
-              message:
-                'Cannot add person as child of a family they are already a parent of.',
-            })
-            return
-          }
-          // Prevent duplicate child entries
-          const alreadyChild = (family.child_ref_list || []).some(
-            ref => ref.ref === personHandle
-          )
-          if (alreadyChild) {
-            fireEvent(this, 'grampsjs:error', {
-              message: 'Person is already a child in this family.',
-            })
-            return
-          }
-          const childRef = {
-            _class: 'ChildRef',
-            ref: personHandle,
-            frel: frel || 'Birth',
-            mrel: mrel || 'Birth',
-          }
-          const updatedFamily = {
-            _class: 'Family',
-            ...family,
-            child_ref_list: [...(family.child_ref_list || []), childRef],
-          }
-          this.appState
-            .apiPut(`/api/families/${familyHandle}`, updatedFamily)
-            .then(resultPut => {
-              if ('error' in resultPut) {
-                fireEvent(this, 'grampsjs:error', {message: resultPut.error})
-              } else {
-                this._updateData(false)
-              }
-            })
-        } else if ('error' in result) {
-          fireEvent(this, 'grampsjs:error', {message: result.error})
-        }
-      })
-    } else if (e.detail.action === 'newParentFamily') {
-      const {
-        father_handle: fatherHandle,
-        mother_handle: motherHandle,
-        type,
-        frel,
-        mrel,
-      } = e.detail.data
-      const personHandle = this._data.handle
-      const childRef = {
-        _class: 'ChildRef',
-        ref: personHandle,
-        frel: frel || 'Birth',
-        mrel: mrel || 'Birth',
-      }
-      const familyData = {
-        _class: 'Family',
-        child_ref_list: [childRef],
-        ...(fatherHandle ? {father_handle: fatherHandle} : {}),
-        ...(motherHandle ? {mother_handle: motherHandle} : {}),
-        ...(type ? {type} : {}),
-      }
-      this.appState.apiPost('/api/families/', familyData).then(result => {
-        if ('error' in result) {
-          fireEvent(this, 'grampsjs:error', {message: result.error})
-        } else {
-          this._updateData(false)
-        }
-      })
-    } else if (e.detail.action === 'newPartnerFamily') {
-      const {role, partner_handle: partnerHandle, type} = e.detail.data
-      const personHandle = this._data.handle
-      const otherRole = role === 'father' ? 'mother' : 'father'
-      const familyData = {
-        _class: 'Family',
-        [`${role}_handle`]: personHandle,
-        ...(partnerHandle ? {[`${otherRole}_handle`]: partnerHandle} : {}),
-        ...(type ? {type} : {}),
-      }
-      this.appState.apiPost('/api/families/', familyData).then(result => {
-        if ('error' in result) {
-          fireEvent(this, 'grampsjs:error', {message: result.error})
-        } else {
-          this._updateData(false)
-        }
-      })
     } else {
       // eslint-disable-next-line no-alert
       alert(JSON.stringify(e.detail))
     }
+  }
+
+  async _savePersonFamily({action, data}) {
+    const person = this._data.handle
+    if (!person) return false
+    const {familyHandle, role, type} = data
+    const personSlot =
+      this._data.gender === 0 ? 'mother_handle' : 'father_handle'
+    const childRef = {
+      _class: 'ChildRef',
+      ref: data.ref || person,
+      frel: data.frel || 'Birth',
+      mrel: data.mrel || 'Birth',
+    }
+    if (data.private) childRef.private = true
+
+    let family = {_class: 'Family'}
+    if (familyHandle) {
+      const current = await this.appState.apiGet(
+        `/api/families/${familyHandle}`
+      )
+      if ('error' in current) return this._reportFamilyError(current.error)
+      family = {...family, ...toWritableObject(current.data)}
+      const newMember = action === 'addFamilyParent' ? data.ref : childRef.ref
+      if (
+        family.father_handle === newMember ||
+        family.mother_handle === newMember ||
+        family.child_ref_list?.some(child => child.ref === newMember)
+      ) {
+        return this._reportFamilyError(
+          this._('This person is already linked to this family.')
+        )
+      }
+    }
+
+    switch (action) {
+      case 'addPersonToExistingFamily':
+      case 'newParentFamily':
+        family.child_ref_list = [...(family.child_ref_list ?? []), childRef]
+        if (data.father_handle) family.father_handle = data.father_handle
+        if (data.mother_handle) family.mother_handle = data.mother_handle
+        break
+      case 'newPartnerFamily':
+        family[`${role}_handle`] = person
+        if (data.partner_handle) {
+          const partnerSlot =
+            role === 'father' ? 'mother_handle' : 'father_handle'
+          family[partnerSlot] = data.partner_handle
+        }
+        break
+      case 'addFamilyChild':
+        if (!familyHandle) {
+          family[personSlot] = person
+        } else if (
+          family.father_handle !== person &&
+          family.mother_handle !== person
+        ) {
+          return this._reportFamilyError(
+            this._('The selected family has changed.')
+          )
+        }
+        family.child_ref_list = [...(family.child_ref_list ?? []), childRef]
+        break
+      case 'addFamilyParent': {
+        const slot = `${role}_handle`
+        const isMember =
+          family.father_handle === person ||
+          family.mother_handle === person ||
+          family.child_ref_list?.some(child => child.ref === person)
+        if (!isMember || family[slot]) {
+          return this._reportFamilyError(
+            this._('The selected family has changed.')
+          )
+        }
+        family[slot] = data.ref
+        break
+      }
+      default:
+        return false
+    }
+
+    if (type) family.type = type
+    if (!familyHandle && hasDuplicateFamilyMembers(family)) {
+      return this._reportFamilyError(
+        this._('This person is already linked to this family.')
+      )
+    }
+
+    const result = familyHandle
+      ? await this.appState.apiPut(`/api/families/${familyHandle}`, family)
+      : await this.appState.apiPost('/api/families/', family)
+    if ('error' in result) return this._reportFamilyError(result.error)
+    await this._updateData(false)
+    return true
+  }
+
+  _reportFamilyError(message) {
+    fireEvent(this, 'grampsjs:error', {message})
+    return false
   }
 
   delObjectByIndex(index, obj, objType, prop) {

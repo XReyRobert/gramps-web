@@ -9,15 +9,21 @@ import {
   mdiArrowUp,
   mdiLinkOff,
   mdiLinkVariantPlus,
+  mdiPencil,
+  mdiPlus,
 } from '@mdi/js'
 
 import {sharedStyles} from '../SharedStyles.js'
 import {fireEvent} from '../util.js'
+import {familyLinkContext} from '../util/familyLinks.js'
 import './GrampsjsConnectedChildren.js'
 import './GrampsjsConnectedParents.js'
 import './GrampsjsFormAddPersonToFamily.js'
 import './GrampsjsFormNewParentFamily.js'
 import './GrampsjsFormNewPartnerFamily.js'
+import './GrampsjsFormChildRef.js'
+import './GrampsjsFormPersonRef.js'
+import {saveEmbeddedObjectForm} from './GrampsjsObjectForm.js'
 import './GrampsjsIcon.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
 import {renderPrivacyIcon, rowPrivacy} from '../objectRender.js'
@@ -80,6 +86,29 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
           max-width: 100%;
           text-wrap: wrap;
         }
+
+        .family-links {
+          padding: 12px;
+          margin-block: 12px;
+          border: 1px solid var(--md-sys-color-outline-variant);
+          border-radius: 12px;
+        }
+
+        .family-links h4,
+        .family-links .family-actions {
+          margin-block: 0 8px;
+        }
+
+        .family-actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+          margin-block: 8px 12px;
+        }
+
+        .family-actions md-outlined-button {
+          max-width: 100%;
+        }
       `,
     ]
   }
@@ -120,6 +149,14 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
     return this.personGender === 0 ? 'mother' : 'father'
   }
 
+  get _canEditLinks() {
+    return this.embedded && this.appState?.permissions?.canEdit
+  }
+
+  get _canCreateFamily() {
+    return this._canEditLinks && this.appState.permissions.canAdd
+  }
+
   render() {
     const parentFamilies = [
       this.primaryParentFamily,
@@ -152,10 +189,15 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
                   )}
                 </div>
               `
-            : ''
+            : '',
+          'parent'
         )
       )}
-      ${this.edit ? this._renderAddParentFamilyButtons() : ''}
+      ${this.embedded
+        ? this._renderParentActions(totalParent)
+        : this.edit
+        ? this._renderAddParentFamilyButtons()
+        : ''}
       ${this.families.map((familyProfile, i) =>
         this._renderFamily(
           familyProfile,
@@ -179,11 +221,63 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
                   )}
                 </div>
               `
-            : ''
+            : '',
+          'partner'
         )
       )}
-      ${this.edit ? this._renderAddPartnerFamilyButton() : ''}
+      ${this.embedded
+        ? this._renderPartnerActions(totalPartner)
+        : this.edit
+        ? this._renderAddPartnerFamilyButton()
+        : ''}
       ${this.dialogContent}
+    `
+  }
+
+  _renderLinkAction(label, onClick, icon = mdiPlus) {
+    return html`
+      <md-outlined-button @click=${onClick}>
+        <grampsjs-icon slot="icon" path=${icon}></grampsjs-icon>
+        ${label}
+      </md-outlined-button>
+    `
+  }
+
+  _renderParentActions(total) {
+    if (!this._canEditLinks) return ''
+    return html`
+      ${total === 0 ? html`<h4>${this._('Parents')}</h4>` : ''}
+      <div class="family-actions">
+        ${this._canCreateFamily
+          ? this._renderLinkAction(
+              this._(total ? 'Add parent family' : 'Add parent'),
+              this._handleAddNewParents
+            )
+          : ''}
+        ${this._renderLinkAction(
+          this._('Link to an existing family'),
+          this._handleAddPersonToFamily,
+          mdiLinkVariantPlus
+        )}
+      </div>
+    `
+  }
+
+  _renderPartnerActions(total) {
+    if (!this._canCreateFamily) return ''
+    return html`
+      ${total === 0 ? html`<h4>${this._('Partner')}</h4>` : ''}
+      <div class="family-actions">
+        ${this._renderLinkAction(
+          this._('Add partner'),
+          this._handleAddPartnerFamily
+        )}
+        ${total === 0
+          ? this._renderLinkAction(this._('Add child'), () =>
+              this._openChildForm()
+            )
+          : ''}
+      </div>
     `
   }
 
@@ -275,7 +369,12 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
         @object:cancel="${this._handleDialogCancel}"
         .appState="${this.appState}"
         personHandle="${this.personHandle}"
-        dialogTitle="${this._('Add person as child to an existing family')}"
+        ?noReset=${this.embedded}
+        dialogTitle="${this._(
+          this.embedded
+            ? 'Link to an existing family'
+            : 'Add person as child to an existing family'
+        )}"
       ></grampsjs-form-add-person-to-family>
     `
   }
@@ -287,7 +386,12 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
         @object:cancel="${this._handleDialogCancel}"
         .appState="${this.appState}"
         personHandle="${this.personHandle}"
-        dialogTitle="${this._('Add a new set of parents')}"
+        ?noReset=${this.embedded}
+        ?requireParent=${this.embedded}
+        dialogTitle="${this._(
+          this.embedded ? 'Add parent' : 'Add a new set of parents'
+        )}"
+        dialogContext="${this.embedded ? this._('New family') : ''}"
       ></grampsjs-form-new-parent-family>
     `
   }
@@ -300,39 +404,80 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
         .appState="${this.appState}"
         personRole="${this._personRole}"
         personHandle="${this.personHandle}"
-        dialogTitle="${this._('Add a new family with person as parent')}"
+        ?noReset=${this.embedded}
+        ?requirePartner=${this.embedded}
+        dialogTitle="${this._(
+          this.embedded
+            ? 'Add partner'
+            : 'Add a new family with person as parent'
+        )}"
+        dialogContext="${this.embedded ? this._('New family') : ''}"
       ></grampsjs-form-new-partner-family>
     `
   }
 
   _handleAddToFamilySave(e) {
-    fireEvent(this, 'edit:action', {
-      action: 'addPersonToExistingFamily',
-      data: e.detail.data,
-    })
-    e.preventDefault()
-    e.stopPropagation()
-    this.dialogContent = ''
+    this._submitFamilyAction(e, 'addPersonToExistingFamily')
   }
 
   _handleNewParentFamilySave(e) {
-    fireEvent(this, 'edit:action', {
-      action: 'newParentFamily',
-      data: e.detail.data,
-    })
-    e.preventDefault()
-    e.stopPropagation()
-    this.dialogContent = ''
+    this._submitFamilyAction(e, 'newParentFamily')
   }
 
   _handleNewPartnerFamilySave(e) {
-    fireEvent(this, 'edit:action', {
-      action: 'newPartnerFamily',
-      data: e.detail.data,
-    })
-    e.preventDefault()
-    e.stopPropagation()
+    this._submitFamilyAction(e, 'newPartnerFamily')
+  }
+
+  async _submitFamilyAction(event, action, context = {}) {
+    const detail = {action, data: {...event.detail.data, ...context}}
+    if (this.embedded) {
+      if (!(await saveEmbeddedObjectForm(this, event, detail))) return
+    } else {
+      event.preventDefault()
+      event.stopPropagation()
+      fireEvent(this, 'edit:action', detail)
+    }
     this.dialogContent = ''
+  }
+
+  _familyLabel(profile) {
+    return familyLinkContext(this._('Family'), profile.gramps_id, profile)
+  }
+
+  _openChildForm(profile) {
+    this.dialogContent = html`
+      <grampsjs-form-childref
+        new
+        noReset
+        .appState=${this.appState}
+        dialogTitle=${this._('Add child')}
+        dialogContext=${profile
+          ? this._familyLabel(profile)
+          : this._('New family')}
+        @object:save=${event =>
+          this._submitFamilyAction(event, 'addFamilyChild', {
+            familyHandle: profile?.handle,
+          })}
+        @object:cancel=${this._handleDialogCancel}
+      ></grampsjs-form-childref>
+    `
+  }
+
+  _openParentForm(profile, role, label) {
+    this.dialogContent = html`
+      <grampsjs-form-personref
+        noReset
+        .appState=${this.appState}
+        dialogTitle=${label}
+        dialogContext=${this._familyLabel(profile)}
+        @object:save=${event =>
+          this._submitFamilyAction(event, 'addFamilyParent', {
+            familyHandle: profile.handle,
+            role,
+          })}
+        @object:cancel=${this._handleDialogCancel}
+      ></grampsjs-form-personref>
+    `
   }
 
   _handleDialogCancel() {
@@ -406,17 +551,19 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
     familyProfile,
     parentTitle,
     childrenTitle,
-    reorderButtons = ''
+    reorderButtons,
+    kind
   ) {
     if (Object.keys(familyProfile).length === 0) {
       return html``
     }
-    return html`
+    const family = this._familyFor(familyProfile)
+    const details = html`
       <h4>
         ${parentTitle}
         ${this._renderFamilyBtn(
           familyProfile.gramps_id,
-          this._familyFor(familyProfile)
+          family
         )}${reorderButtons}
       </h4>
       <grampsjs-connected-parents
@@ -425,7 +572,51 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
         highlightId="${this.grampsId}"
         .appState="${this.appState}"
       ></grampsjs-connected-parents>
+      ${this._canEditLinks && family?.handle
+        ? this._renderFamilyLinkActions(familyProfile, family, kind)
+        : ''}
       ${this._renderChildren(familyProfile, childrenTitle)}
+    `
+    return this.embedded
+      ? html`<section
+          class="family-links"
+          aria-label=${this._familyLabel(familyProfile)}
+        >
+          ${details}
+        </section>`
+      : details
+  }
+
+  _renderFamilyLinkActions(profile, family, kind) {
+    const addFather = this._(kind === 'partner' ? 'Add partner' : 'Add father')
+    const addMother = this._(kind === 'partner' ? 'Add partner' : 'Add mother')
+    return html`
+      <div class="family-actions">
+        ${this._renderLinkAction(
+          this._('Edit family links'),
+          () =>
+            fireEvent(this, 'relationship:open-family', {
+              grampsId: profile.gramps_id,
+              edit: true,
+            }),
+          mdiPencil
+        )}
+        ${family.father_handle
+          ? ''
+          : this._renderLinkAction(addFather, () =>
+              this._openParentForm(profile, 'father', addFather)
+            )}
+        ${family.mother_handle
+          ? ''
+          : this._renderLinkAction(addMother, () =>
+              this._openParentForm(profile, 'mother', addMother)
+            )}
+        ${kind === 'partner'
+          ? this._renderLinkAction(this._('Add child'), () =>
+              this._openChildForm(profile)
+            )
+          : ''}
+      </div>
     `
   }
 
@@ -443,7 +634,7 @@ export class GrampsjsRelationships extends GrampsjsAppStateMixin(LitElement) {
         color="currentColor"
         slot="icon"
       ></grampsjs-icon>
-      ${this._('Family')}
+      ${this._('Family')}${this.embedded ? ` ${grampsId}` : ''}
       ${renderPrivacyIcon(rowPrivacy(family), this.appState)}
     </md-filled-tonal-button>`
   }

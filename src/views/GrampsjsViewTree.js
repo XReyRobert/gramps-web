@@ -355,6 +355,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       _chartState: {type: Object},
       _panelPersonId: {type: String, state: true},
       _panelFamilyId: {type: String, state: true},
+      _panelFamilyEdit: {state: true},
     }
   }
 
@@ -380,6 +381,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._chartState = {}
     this._panelPersonId = ''
     this._panelFamilyId = ''
+    this._panelFamilyEdit = false
     this._centrePersonId = ''
     // The timers of number settings waiting to be saved, by setting key
     this._settingTimers = new Map()
@@ -633,6 +635,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
                 html`<grampsjs-view-family
                   active
                   embedded
+                  .edit=${this._panelFamilyEdit}
                   .grampsId=${this._panelFamilyId}
                   .appState=${this.appState}
                 ></grampsjs-view-family>`
@@ -654,6 +657,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   _showPerson(grampsId) {
     this._panelPersonId = grampsId
     this._panelFamilyId = ''
+    this._panelFamilyEdit = false
   }
 
   _openChartPerson(event) {
@@ -694,7 +698,9 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   }
 
   _openPanelFamily(event) {
-    this._panelFamilyId = event.detail.grampsId
+    const {grampsId, edit} = event.detail
+    this._panelFamilyId = grampsId
+    this._panelFamilyEdit = !!edit && this.appState.permissions.canEdit
   }
 
   _handleTabChange(e) {

@@ -10,6 +10,28 @@ import {sharedStyles} from '../SharedStyles.js'
 import {fireEvent, emptyDate} from '../util.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
 
+// Embedded editors keep the dialog and its values until the view confirms the
+// write. The view attaches the result to the action during event dispatch.
+export async function saveEmbeddedObjectForm(host, event, action) {
+  event.preventDefault()
+  event.stopPropagation()
+  const form = event.currentTarget
+  if (form.saving) return false
+  form.saving = true
+  form.saveError = ''
+  try {
+    fireEvent(host, 'edit:action', action)
+    if (await action.result) return true
+    form.saveError = action.error || host._('Could not save your changes.')
+    return false
+  } catch (error) {
+    form.saveError = error.message || host._('Could not save your changes.')
+    return false
+  } finally {
+    form.saving = false
+  }
+}
+
 export class GrampsjsObjectForm extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
     return [
@@ -61,6 +83,7 @@ export class GrampsjsObjectForm extends GrampsjsAppStateMixin(LitElement) {
       isFormValid: {type: Boolean},
       new: {type: Boolean},
       dialogTitle: {type: String},
+      dialogContext: {type: String},
       // docs path for a help button after the dialog title, such as
       // 'user-guide/dna-matches/'
       helpPath: {type: String},
@@ -84,6 +107,7 @@ export class GrampsjsObjectForm extends GrampsjsAppStateMixin(LitElement) {
     this.isFormValid = false
     this.new = false
     this.dialogTitle = ''
+    this.dialogContext = ''
     this.helpPath = ''
     this.hideSaveButton = false
     this.hideCancelButton = false
@@ -155,6 +179,7 @@ export class GrampsjsObjectForm extends GrampsjsAppStateMixin(LitElement) {
             : ''}
         </div>
         <div slot="content" @formdata:changed="${this._handleFormData}">
+          ${this.dialogContext ? html`<p>${this.dialogContext}</p>` : ''}
           ${this.dialogIsOpen ? this.renderForm() : ''}
           ${this.saveError ? html`<p role="alert">${this.saveError}</p>` : ''}
         </div>

@@ -2,6 +2,7 @@ import {html} from 'lit'
 
 import {GrampsjsViewObject} from './GrampsjsViewObject.js'
 import {fireEvent, toWritableObject} from '../util.js'
+import {hasDuplicateFamilyMembers} from '../util/familyLinks.js'
 import '../components/GrampsjsFamily.js'
 
 export class GrampsjsViewFamily extends GrampsjsViewObject {
@@ -21,12 +22,7 @@ export class GrampsjsViewFamily extends GrampsjsViewObject {
       return super._updateObject(obj, type, update, draftPrefix)
     }
     const family = update({_class: 'Family', ...toWritableObject(obj)})
-    const handles = [
-      family.father_handle,
-      family.mother_handle,
-      ...(family.child_ref_list ?? []).map(child => child.ref),
-    ].filter(Boolean)
-    if (new Set(handles).size !== handles.length) {
+    if (hasDuplicateFamilyMembers(family)) {
       fireEvent(this, 'grampsjs:error', {
         message: this._('This person is already linked to this family.'),
       })

@@ -2,7 +2,25 @@
 // Each function takes appState and the clicked person's full data object
 // (including person.extended from the tree fetch).
 
-import {toWritableObject} from '../util.js'
+import {personTitleFromProfile, toWritableObject} from '../util.js'
+
+export function familyLinkContext(label, grampsId, profile) {
+  const names = [profile?.father, profile?.mother]
+    .filter(person => person?.name_given || person?.name_surname)
+    .map(person => personTitleFromProfile(person))
+    .join(' & ')
+  const family = grampsId ? `${label} ${grampsId}` : label
+  return names ? `${family} · ${names}` : family
+}
+
+export function hasDuplicateFamilyMembers(family) {
+  const handles = [
+    family.father_handle,
+    family.mother_handle,
+    ...(family.child_ref_list ?? []).map(child => child.ref),
+  ].filter(Boolean)
+  return new Set(handles).size !== handles.length
+}
 
 // gender: 0 = Female → mother slot, 1 = Male → father slot
 // Unknown/Other genders fall back to father slot.

@@ -15,6 +15,8 @@ artifacts:
   - type: file
     path: src/components/GrampsjsFamily.js
   - type: file
+    path: src/components/GrampsjsRelationships.js
+  - type: file
     path: src/util/familyLinks.js
 ---
 
@@ -32,6 +34,10 @@ L’opération doit viser la famille concernée et préserver les autres liens.
 Si plusieurs familles sont possibles, le panneau doit permettre de choisir
 celle à modifier. Les opérations utilisent les objets Famille et les
 permissions applicables de l’API Gramps Web.
+
+Les actions d’ajout sont accessibles à côté des liens dans la fiche.
+Les formulaires indiquent la famille cible par son identifiant ou signalent
+la création d’une nouvelle famille.
 
 Après un enregistrement confirmé, l’arbre et les fiches concernées doivent
 représenter le même lien. Le panneau doit indiquer un refus ou un échec

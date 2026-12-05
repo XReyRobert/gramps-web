@@ -23,6 +23,7 @@ import {
 } from '../SharedStyles.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
 import {DragReorderController} from '../dragReorderController.js'
+import {saveEmbeddedObjectForm} from './GrampsjsObjectForm.js'
 
 export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
@@ -133,24 +134,12 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
   }
 
   async _submitObjectEdit(event, action) {
-    event.preventDefault()
-    event.stopPropagation()
-    const form = event.currentTarget
     if (this.embedded) {
-      form.saving = true
-      form.saveError = ''
-    }
-    fireEvent(this, 'edit:action', action)
-    if (this.embedded) {
-      try {
-        if (!(await action.result)) {
-          form.saveError =
-            action.error || this._('Could not save your changes.')
-          return
-        }
-      } finally {
-        form.saving = false
-      }
+      if (!(await saveEmbeddedObjectForm(this, event, action))) return
+    } else {
+      event.preventDefault()
+      event.stopPropagation()
+      fireEvent(this, 'edit:action', action)
     }
     this.dialogContent = ''
   }

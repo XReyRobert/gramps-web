@@ -3,24 +3,26 @@ import {html} from 'lit'
 import './GrampsjsFormSelectObjectList.js'
 import './GrampsjsFormSelectType.js'
 import {GrampsjsObjectForm} from './GrampsjsObjectForm.js'
-import {fireEvent} from '../util.js'
 
 class GrampsjsFormNewParentFamily extends GrampsjsObjectForm {
   static get properties() {
     return {
       ...super.properties,
       personHandle: {type: String},
+      requireParent: {type: Boolean},
     }
   }
 
   constructor() {
     super()
     this.personHandle = ''
+    this.requireParent = false
   }
 
   get isValid() {
     const fatherHandle = this.data?.father_handle
     const motherHandle = this.data?.mother_handle
+    if (this.requireParent && !fatherHandle && !motherHandle) return false
     if (
       this.personHandle &&
       (fatherHandle === this.personHandle || motherHandle === this.personHandle)
@@ -31,11 +33,6 @@ class GrampsjsFormNewParentFamily extends GrampsjsObjectForm {
       return false
     }
     return true
-  }
-
-  _handleDialogSave() {
-    fireEvent(this, 'object:save', {data: this.data})
-    this._reset()
   }
 
   renderForm() {
