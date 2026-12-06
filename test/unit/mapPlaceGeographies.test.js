@@ -171,6 +171,8 @@ describe('map place geographies', () => {
       controller.setPlaces(['P1', 'P2'])
       await controller.refresh()
       expect(fetchGeometry).not.toHaveBeenCalled()
+      controller.setPlaces(['P1', 'P2'], null, true)
+      expect(fetchGeometry).not.toHaveBeenCalled()
       controller.setPlaces(['P1', 'P2'], 'P1')
       await vi.waitFor(() =>
         expect(controller.geographies.get('P1')?.kind).toBe('area')

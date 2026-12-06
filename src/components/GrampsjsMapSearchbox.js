@@ -537,12 +537,15 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
             .join(' ') ||
           obj.object?.profile?.name ||
           '',
-        supportingText: objectDetail(
-          TYPE_PERSON,
-          obj.object,
-          this.appState.i18n.strings,
-          this.appState.settings
-        ).trim(),
+        supportingText:
+          objectDetail(
+            TYPE_PERSON,
+            obj.object,
+            this.appState.i18n.strings,
+            this.appState.settings
+          ).trim() ||
+          obj.object?.gramps_id ||
+          '',
         iconPath: mdiAccount,
       }
     }

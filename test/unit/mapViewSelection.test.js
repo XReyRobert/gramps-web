@@ -420,6 +420,87 @@ describe('map view: persons', () => {
     expect(view.appState.apiGet).toHaveBeenCalledTimes(2)
   })
 
+  it('resolves matching places after a person is selected and fits their combined geography', async () => {
+    const {view, map} = makeView()
+    const config = window.grampsjsConfig
+    window.grampsjsConfig = {
+      mapOsmLookupUrl: '/lookup',
+      mapOsmLookupOnSelection: true,
+      mapOsmLookupOnPersonSelection: true,
+    }
+    const pending = deferred()
+    const fetchGeometry = vi.fn(() => pending.promise)
+    vi.stubGlobal('fetch', fetchGeometry)
+    try {
+      view.appState.apiGet.mockImplementation(async url => ({
+        data: url.startsWith('/api/places/')
+          ? [
+              {
+                handle: 'P3',
+                urls: [{path: 'https://www.openstreetmap.org/relation/84754'}],
+              },
+            ]
+          : [],
+      }))
+      await view._placeGeographies.refresh()
+      view._applyPlaceFilter()
+      expect(fetchGeometry).not.toHaveBeenCalled()
+
+      await selectLoadedPerson(view, withFamilyEvents(PERSON_DATA, 'E4'))
+      expect(fetchGeometry).toHaveBeenCalledTimes(1)
+      expect(
+        new URL(fetchGeometry.mock.calls[0][0]).searchParams.get('osm_ids')
+      ).toBe('R84754')
+      expect(map.fitBounds).not.toHaveBeenCalled()
+      expect(map.flyTo).not.toHaveBeenCalled()
+
+      pending.resolve({
+        ok: true,
+        json: async () => ({
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              properties: {osm_type: 'relation', osm_id: 84754},
+              geometry: {
+                type: 'Polygon',
+                coordinates: [
+                  [
+                    [5, 44],
+                    [6, 44],
+                    [6, 45],
+                    [5, 44],
+                  ],
+                ],
+              },
+            },
+          ],
+        }),
+      })
+      await vi.waitFor(() => expect(map.fitBounds).toHaveBeenCalledTimes(1))
+      expect(map.fitBounds).toHaveBeenCalledWith([
+        [5, 44],
+        [8.7, 49.4],
+      ])
+      expect(visiblePlaces(view)).to.deep.equal(['P1', 'P3'])
+      expect(routeEvents(view)).to.deep.equal(['E1', 'E4'])
+    } finally {
+      view._placeGeographies.hostDisconnected()
+      window.grampsjsConfig = config
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps the person scope when opening one of their map markers', async () => {
+    const {view} = makeView()
+    await selectLoadedPerson(view)
+    view._handleMapMarkerClicked({detail: {handle: 'P1'}})
+    expect(view._selection.type).to.equal('place')
+    expect(view._personFilter.person).to.equal(PERSON)
+    expect(view._eventHandlesByPlace.get('P1')).to.deep.equal(new Set(['E1']))
+    expect(visiblePlaces(view)).to.deep.equal(['P1'])
+  })
+
   it('highlights a hovered place and clears that highlight on a new selection', async () => {
     const {view} = makeView()
     await selectLoadedPerson(view)

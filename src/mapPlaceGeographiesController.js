@@ -10,9 +10,10 @@ import {
 const MAX_IN_FLIGHT = 4
 
 export class MapPlaceGeographiesController {
-  constructor(host, onResolved) {
+  constructor(host, onResolved, onIdle) {
     this.host = host
     this.onResolved = onResolved
+    this.onIdle = onIdle
     this.records = new Map()
     this.geographies = new Map()
     this._wanted = []
@@ -24,6 +25,10 @@ export class MapPlaceGeographiesController {
     this._state = null
   }
 
+  get pending() {
+    return Boolean(this._state?.loading || this._state?.active)
+  }
+
   async refresh() {
     this.hostDisconnected()
     const state = {
@@ -32,6 +37,7 @@ export class MapPlaceGeographiesController {
       assets: new Map(),
       attempted: new Set(),
       active: 0,
+      loading: true,
     }
     this._state = state
     this.records = new Map()
@@ -52,18 +58,20 @@ export class MapPlaceGeographiesController {
         .filter(obj => vectorFormat(obj) === 'geojson')
         .map(obj => [obj.handle, obj])
     )
+    state.loading = false
     this._pump()
   }
 
-  setPlaces(handles, selected) {
+  setPlaces(handles, selected, resolvePersonPlaces) {
     this._selected = selected
     this._wanted = selected ? [selected, ...handles] : handles
+    this._resolvePersonPlaces = resolvePersonPlaces
     this._pump()
   }
 
   _pump() {
     const state = this._state
-    if (!state || state.active >= MAX_IN_FLIGHT) return
+    if (!state || state.loading || state.active >= MAX_IN_FLIGHT) return
     const handles = new Set(
       this._wanted.flatMap(handle => [
         handle,
@@ -80,7 +88,9 @@ export class MapPlaceGeographiesController {
         .filter(Boolean)
       const config = window.grampsjsConfig
       const endpoint =
-        !config?.mapOsmLookupOnSelection || this._selected === handle
+        !config?.mapOsmLookupOnSelection ||
+        this._selected === handle ||
+        (this._resolvePersonPlaces && config?.mapOsmLookupOnPersonSelection)
           ? config?.mapOsmLookupUrl
           : null
       const attempt = `${handle}/${endpoint ?? ''}`
@@ -108,6 +118,7 @@ export class MapPlaceGeographiesController {
           if (this._state === state) this._pump()
         })
     }
+    if (!state.active) this.onIdle?.()
   }
 
   async _resolve(state, ref, endpoint, media) {

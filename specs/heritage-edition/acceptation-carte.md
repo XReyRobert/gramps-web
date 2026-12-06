@@ -12,6 +12,8 @@ artifacts:
   - type: test
     path: test/unit/mapPlaceGeographies.test.js
   - type: test
+    path: test/unit/mapViewSelection.test.js
+  - type: test
     path: deployment/map-lookup/test_relay.py
 ---
 
@@ -33,6 +35,10 @@ artifacts:
   indépendante du service OSM configuré.
 - En mode SurrealDB France, les identifiants du lecteur et ses en-têtes de
   portée restent côté serveur, réservés à l’URL HTTPS exacte de l’amont.
+- Sur le référentiel local, sélectionner une personne résout les références OSM
+  de ses lieux filtrés, cadre les lieux cartographiables et préserve le filtre
+  de la personne quand on ouvre un repère. La fiche reste accessible pendant
+  la résolution. Un proxy Nominatim public conserve la sélection par lieu.
 
 ## Vérification
 

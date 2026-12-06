@@ -175,7 +175,8 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         if (this._pendingGeographyFit !== handle) return
         this._pendingGeographyFit = null
         this._fitPlaceGeography(geometry)
-      }
+      },
+      () => this._fitPersonFilter()
     )
     // KML, GPX and GeoJSON files of the selected place.
     this._placeVectors = new PlaceVectorsController(this, {
@@ -263,13 +264,17 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     )
   }
 
-  _select(selection) {
+  _select(selection, {preservePersonFilter = false} = {}) {
     this._selection = selection
     this._pendingGeographyFit = null
     this._hoveredPlace = ''
     this._placeVectors.cancel()
     this._fitPersonFilterPending = false
-    if (selection?.type !== 'person' && this._personFilter?.mode === 'self') {
+    if (
+      !preservePersonFilter &&
+      selection?.type !== 'person' &&
+      this._personFilter?.mode === 'self'
+    ) {
       this._clearPersonFilter()
     }
   }
@@ -364,7 +369,8 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
       this._filteredPlaces
         .filter(place => !exactPlacePosition(place))
         .map(place => place.handle),
-      this._selection?.type === 'place' ? this._selection.handle : null
+      this._selection?.type === 'place' ? this._selection.handle : null,
+      this._personFilter?.mode === 'self'
     )
   }
 
@@ -756,22 +762,23 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
       !this._personFilter?.eventHandles ||
       this._placesRequest ||
       this._eventsRequest ||
+      this._placeGeographies.pending ||
       !this._mapEl?._map
     ) {
       return
     }
     this._fitPersonFilterPending = false
-    const places = this._filteredPlaces.filter(place => this._hasCoords(place))
-    if (places.length === 0) return
-    if (places.length === 1) {
-      this.flyTo(
-        parseFloat(places[0].profile.lat),
-        parseFloat(places[0].profile.long)
-      )
+    const positions = this._mapPlaceGroups.flatMap(({point, geometry}) =>
+      point ? [point] : geometry.bounds ?? [geometry.position]
+    )
+    if (positions.length === 0) return
+    if (positions.length === 1) {
+      const [[long, lat]] = positions
+      this.flyTo(lat, long)
       return
     }
-    const lats = places.map(p => parseFloat(p.profile.lat))
-    const lngs = places.map(p => parseFloat(p.profile.long))
+    const lats = positions.map(([, lat]) => lat)
+    const lngs = positions.map(([long]) => long)
     this._mapEl?.fitBounds([
       [Math.min(...lngs), Math.min(...lats)],
       [Math.max(...lngs), Math.max(...lats)],
@@ -791,7 +798,12 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   _handleMapMarkerClicked(e) {
     const place = this._dataPlaces.find(p => p.handle === e.detail.handle)
-    if (place) this._handlePlaceSelected(place, {flyTo: false})
+    if (place) {
+      this._handlePlaceSelected(place, {
+        flyTo: false,
+        preservePersonFilter: true,
+      })
+    }
   }
 
   // The coordinates come from the loaded buildings, since those of the
@@ -828,7 +840,10 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._handlePlaceSelected(place, {flyTo: false})
   }
 
-  _handlePlaceSelected(object, {flyTo = true} = {}) {
+  _handlePlaceSelected(
+    object,
+    {flyTo = true, preservePersonFilter = false} = {}
+  ) {
     this._activeSearchQuery = ''
     this._valueSearch = object.profile.name
     const selection = {
@@ -836,7 +851,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
       handle: object.handle,
       name: object.profile.name ?? '',
     }
-    this._select(selection)
+    this._select(selection, {preservePersonFilter})
     this._searchbox?.showDetails()
     if (
       flyTo &&

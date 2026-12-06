@@ -29,6 +29,11 @@ vérifiée donnent des épingles précises. Une géométrie surfacique vérifié
 représentée par un repère de zone à distance et par son contour quand le zoom
 permet de le lire. Les repères se regroupent dans la vue d’ensemble.
 
+La sélection d’une personne affiche ses événements et ceux de ses familles.
+Sur un référentiel local configuré pour ce parcours, Carte résout les lieux
+des événements correspondants et cadre ceux qu’elle sait représenter. Les
+événements dont le lieu est absent ou sans géométrie restent dans la fiche.
+
 La référence OSM est résolue par un service compatible avec Nominatim
 `/lookup`, à partir du type et de l’identifiant natifs. Le déploiement choisit
 le fournisseur et, pour le référentiel PBF, l’édition de la source. Un GeoJSON
@@ -76,5 +81,9 @@ le cache, l’identification de l’application et le plafond global d’une
 requête par seconde. Le navigateur n’interroge pas directement ce serveur
 public pour les contours. En l’absence d’URL configurée, Carte peut utiliser
 les GeoJSON joints qui déclarent la provenance OSM de leur surface.
+
+Avec le référentiel local et `mapOsmLookupOnSelection: true`,
+`mapOsmLookupOnPersonSelection: true` résout aussi les lieux quand on sélectionne
+une personne. Ce réglage est réservé aux fournisseurs locaux.
 
 [Déployer le relais `/lookup`](../../deployment/map-lookup/README.md)

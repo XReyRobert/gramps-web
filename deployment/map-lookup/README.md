@@ -21,11 +21,15 @@ export HERITAGE_MAP_LOCAL_URL=http://127.0.0.1:18867/lookup
 window.grampsjsConfig = {
   mapOsmLookupUrl: '/lookup',
   mapOsmLookupOnSelection: true,
+  mapOsmLookupOnPersonSelection: true,
 }
 ```
 
 Sur le référentiel local, `mapOsmLookupOnSelection: false` permet aussi le
 préchargement des géométries pour les lieux des événements affichés.
+Avec la résolution à la sélection, `mapOsmLookupOnPersonSelection: true`
+autorise les lectures pour les lieux filtrés d’une personne sélectionnée.
+Réservez cette option aux référentiels locaux.
 
 ### SurrealDB `geography/france`
 
