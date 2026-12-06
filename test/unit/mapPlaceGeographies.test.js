@@ -6,9 +6,12 @@ import {
   osmLookupUrl,
   osmReference,
   placeGeographyGroups,
+  selectionLookupHandle,
+  resolvedPlaceGeography,
   placeOsmReference,
 } from '../../src/mapPlaceGeographies.js'
 import {MapPlaceGeographiesController} from '../../src/mapPlaceGeographiesController.js'
+import {GrampsjsPlace} from '../../src/components/GrampsjsPlace.js'
 
 const relation = osmReference('https://www.openstreetmap.org/relation/84754')
 const node = osmReference('https://www.openstreetmap.org/node/26692008')
@@ -44,6 +47,27 @@ const place = (handle, lat = 0, long = 0) => ({
 })
 
 describe('map place geographies', () => {
+  it('opens the map from a child using the enclosing place embedded in its record', async () => {
+    const child = {
+      handle: 'child',
+      placeref_list: [{ref: 'town'}],
+      extended: {
+        places: [
+          {
+            handle: 'town',
+            urls: [{path: 'https://www.openstreetmap.org/relation/84754'}],
+          },
+        ],
+      },
+    }
+    const view = new GrampsjsPlace()
+    view.data = child
+    view.appState = {apiGet: vi.fn()}
+    await view._checkTerritorialMap(child)
+    expect(view._territorialMap).toBe(true)
+    expect(view.appState.apiGet).not.toHaveBeenCalled()
+  })
+
   it('builds the Lookup request from the native reference and checks the returned identity', () => {
     const url = osmLookupUrl('/lookup', relation, 'https://gramps.test/map')
     expect(url.toString()).toBe(
@@ -145,6 +169,31 @@ describe('map place geographies', () => {
     })
   })
 
+  it('resolves and fits the nearest area without borrowing a parent point', () => {
+    const records = new Map([
+      ['site', {placeref_list: [{ref: 'point'}]}],
+      [
+        'point',
+        {
+          urls: [{path: 'https://openstreetmap.org/node/1'}],
+          placeref_list: [{ref: 'city'}],
+        },
+      ],
+      ['city', {urls: [{path: 'https://openstreetmap.org/relation/2'}]}],
+    ])
+    const areas = new Map([
+      ['point', {kind: 'point'}],
+      ['city', {kind: 'area'}],
+    ])
+    expect(selectionLookupHandle('site', records)).toBe('city')
+    expect(resolvedPlaceGeography('site', records, areas)).toBe(
+      areas.get('city')
+    )
+    records.get('site').placeref_list.push({ref: 'other'})
+    expect(selectionLookupHandle('site', records)).toBe(null)
+    expect(resolvedPlaceGeography('site', records, areas)).toBe(null)
+  })
+
   it('only queries a selection with the public-proxy mode and reuses the geometry across aliases', async () => {
     const config = window.grampsjsConfig
     window.grampsjsConfig = {
@@ -152,7 +201,10 @@ describe('map place geographies', () => {
       mapOsmLookupOnSelection: true,
     }
     const path = 'https://www.openstreetmap.org/relation/84754'
-    const records = ['P1', 'P2'].map(handle => ({handle, urls: [{path}]}))
+    const records = [
+      ...['P1', 'P2'].map(handle => ({handle, urls: [{path}]})),
+      {handle: 'child', placeref_list: [{ref: 'P1'}]},
+    ]
     const fetchGeometry = vi.fn(async () => ({
       ok: true,
       json: async () => collection(relation, polygon),
@@ -173,7 +225,7 @@ describe('map place geographies', () => {
       expect(fetchGeometry).not.toHaveBeenCalled()
       controller.setPlaces(['P1', 'P2'], null, true)
       expect(fetchGeometry).not.toHaveBeenCalled()
-      controller.setPlaces(['P1', 'P2'], 'P1')
+      controller.setPlaces(['P1', 'P2', 'child'], 'child')
       await vi.waitFor(() =>
         expect(controller.geographies.get('P1')?.kind).toBe('area')
       )

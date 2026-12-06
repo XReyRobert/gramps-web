@@ -5,6 +5,7 @@ import {
   osmLookupUrl,
   placeOsmReference,
   placeParents,
+  selectionLookupHandle,
 } from './mapPlaceGeographies.js'
 
 const MAX_IN_FLIGHT = 4
@@ -62,7 +63,13 @@ export class MapPlaceGeographiesController {
     this._pump()
   }
 
-  setPlaces(handles, selected, resolvePersonPlaces) {
+  setPlaces(
+    handles,
+    selected,
+    resolvePersonPlaces,
+    allowSelectedParent = true
+  ) {
+    this._allowSelectedParent = allowSelectedParent
     this._selected = selected
     this._wanted = selected ? [selected, ...handles] : handles
     this._resolvePersonPlaces = resolvePersonPlaces
@@ -78,6 +85,9 @@ export class MapPlaceGeographiesController {
         ...placeParents(handle, this.records),
       ])
     )
+    const lookupHandle = this._allowSelectedParent
+      ? selectionLookupHandle(this._selected, this.records)
+      : this._selected
     for (const handle of handles) {
       if (state.active >= MAX_IN_FLIGHT) break
       const record = this.records.get(handle)
@@ -89,7 +99,7 @@ export class MapPlaceGeographiesController {
       const config = window.grampsjsConfig
       const endpoint =
         !config?.mapOsmLookupOnSelection ||
-        this._selected === handle ||
+        lookupHandle === handle ||
         (this._resolvePersonPlaces && config?.mapOsmLookupOnPersonSelection)
           ? config?.mapOsmLookupUrl
           : null

@@ -175,19 +175,44 @@ export function exactPlacePosition(place) {
     : null
 }
 
+export function solePlaceParent(place) {
+  const handles = new Set(
+    (place?.placeref_list ?? []).map(ref => ref.ref).filter(Boolean)
+  )
+  return handles.size === 1 ? [...handles][0] : null
+}
+
 export function* placeParents(handle, places) {
   const seen = new Set([handle])
   let current = handle
   while (true) {
-    const refs = places.get(current)?.placeref_list ?? []
-    const parents = new Set(refs.map(ref => ref.ref).filter(Boolean))
-    if (parents.size !== 1) return
-    const [parent] = parents
-    if (seen.has(parent)) return
+    const parent = solePlaceParent(places.get(current))
+    if (!parent || seen.has(parent)) return
     seen.add(parent)
     yield parent
     current = parent
   }
+}
+
+// A parent point does not locate a child. Only an enclosing area is usable.
+export function selectionLookupHandle(handle, records) {
+  if (!handle) return null
+  if (placeOsmReference(records.get(handle)?.urls)) return handle
+  for (const parent of placeParents(handle, records)) {
+    const ref = placeOsmReference(records.get(parent)?.urls)
+    if (ref && ref.type !== 'node') return parent
+  }
+  return null
+}
+
+export function resolvedPlaceGeography(handle, records, geographies) {
+  const own = geographies.get(handle)
+  if (own) return own
+  for (const parent of placeParents(handle, records)) {
+    const area = geographies.get(parent)
+    if (area?.kind === 'area') return area
+  }
+  return null
 }
 
 export function placeGeographyGroups({

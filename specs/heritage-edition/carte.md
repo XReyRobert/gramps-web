@@ -98,4 +98,6 @@ une personne. Ce réglage est réservé aux fournisseurs locaux.
 [Déployer le relais `/lookup`](../../deployment/map-lookup/README.md)
 
 
+Depuis la fiche de lieu d’un événement, « Ouvrir le plan » est disponible pour un lieu sans coordonnées qui possède une référence OSM ou dont un parent unique possède une référence à un chemin ou à une relation OSM. En mode sur sélection, le navigateur demande la géométrie à l’ouverture du plan. Si le fournisseur retourne une surface communale, le plan la cadre et maintient le lieu enfant sélectionné. Une chaîne ambiguë arrête la remontée.
+
 Une limite communale fournie par le GEDCOM 7 se rattache à la fiche Gramps de la commune désignée par sa chaîne de juridictions. L’import conserve une identité OSM explicite même lorsque la fiche existe déjà comme parent. Un rattachement territorial GEO/1 peut enrichir l’ancêtre nommé une fois, attesté comme commune par FORM et par une décision citée. Le contrôle porte sur les lieux du nouvel import, dans la transaction d’écriture ordinaire. Les références contradictoires sont signalées ; les événements du lieu enfant continuent à pointer vers cet enfant.

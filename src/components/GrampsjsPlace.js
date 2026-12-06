@@ -5,6 +5,11 @@ import '@material/web/iconbutton/icon-button.js'
 
 import {mdiArrowExpandAll, mdiPencil} from '@mdi/js'
 import {GrampsjsObject} from './GrampsjsObject.js'
+import {
+  exactPlacePosition,
+  placeOsmReference,
+  solePlaceParent,
+} from '../mapPlaceGeographies.js'
 import './GrampsjsFormEditLatLong.js'
 import './GrampsjsFormEditPlaceName.js'
 import './GrampsjsIcon.js'
@@ -24,6 +29,57 @@ export class GrampsjsPlace extends GrampsjsObject {
         }
       `,
     ]
+  }
+
+  static get properties() {
+    return {...super.properties, _territorialMap: {state: true}}
+  }
+
+  updated(changed) {
+    super.updated(changed)
+    if (changed.has('data') || changed.has('preview')) {
+      this._territorialMap = false
+      if (
+        !this.preview &&
+        this.data?.handle &&
+        window.grampsjsConfig?.mapOsmLookupUrl &&
+        !exactPlacePosition(this.data)
+      ) {
+        this._checkTerritorialMap(this.data)
+      }
+    }
+  }
+
+  async _checkTerritorialMap(place) {
+    let record = place
+    const seen = new Set([place.handle])
+    while (record && this.data === place) {
+      const ref = placeOsmReference(record.urls)
+      if (ref && (record === place || ref.type !== 'node')) {
+        this._territorialMap = true
+        return
+      }
+      const parent = solePlaceParent(record)
+      if (!parent || seen.has(parent)) return
+      seen.add(parent)
+      const embedded = record.extended?.places?.find(p => p.handle === parent)
+      if (embedded && Array.isArray(embedded.urls)) {
+        record = embedded
+        continue
+      }
+      const result = await this.appState.apiGet(
+        `/api/places/${encodeURIComponent(
+          parent
+        )}?keys=handle,urls,placeref_list`
+      )
+      record = result?.data
+    }
+  }
+
+  _getTabs(edit) {
+    const tabs = super._getTabs(edit)
+    if (!edit && this._territorialMap && !tabs.includes('map')) tabs.push('map')
+    return tabs
   }
 
   constructor() {
@@ -98,7 +154,11 @@ export class GrampsjsPlace extends GrampsjsObject {
   }
 
   renderSectionContent(key) {
-    if (key !== 'map' || !this.data?.lat || !this.data?.long || this.edit) {
+    if (
+      key !== 'map' ||
+      (!this._territorialMap && (!this.data?.lat || !this.data?.long)) ||
+      this.edit
+    ) {
       return super.renderSectionContent(key)
     }
     return html`

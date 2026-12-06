@@ -53,6 +53,7 @@ import {
   areaAtZoom,
   exactPlacePosition,
   placeGeographyGroups,
+  resolvedPlaceGeography,
 } from '../mapPlaceGeographies.js'
 
 const EMPTY_ARRAY = []
@@ -172,8 +173,10 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._wikidata = new WikidataBuildingsController(this)
     this._placeGeographies = new MapPlaceGeographiesController(
       this,
-      (handle, geometry) => {
-        if (this._pendingGeographyFit !== handle) return
+      () => {
+        if (!this._pendingGeographyFit) return
+        const geometry = this._resolvedGeography(this._pendingGeographyFit)
+        if (!geometry) return
         this._pendingGeographyFit = null
         this._fitPlaceGeography(geometry)
       },
@@ -370,12 +373,17 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
   }
 
   _updatePlaceGeographies() {
+    const selected =
+      this._selection?.type === 'place' ? this._selection.handle : null
     this._placeGeographies.setPlaces(
       this._filteredPlaces
         .filter(place => !exactPlacePosition(place))
         .map(place => place.handle),
-      this._selection?.type === 'place' ? this._selection.handle : null,
-      this._personFilter?.mode === 'self'
+      selected,
+      this._personFilter?.mode === 'self',
+      !exactPlacePosition(
+        this._dataPlaces.find(place => place.handle === selected)
+      )
     )
   }
 
@@ -866,21 +874,24 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     }
     this._select(selection, {preservePersonFilter})
     this._searchbox?.showDetails()
-    if (
-      flyTo &&
-      object.profile.lat != null &&
-      object.profile.long != null &&
-      !(object.profile.lat === 0 && object.profile.long === 0)
-    ) {
+    if (flyTo && this._hasCoords(object)) {
       this.flyTo(object.profile.lat, object.profile.long)
     }
     // A place without coordinates is shown by its map files alone.
     this._updatePlaceGeographies()
-    const geography = this._placeGeographies.geographies.get(selection.handle)
+    const geography = this._resolvedGeography(selection.handle)
     const fit = flyTo && !this._hasCoords(object)
     if (fit && geography) this._fitPlaceGeography(geography)
     if (fit && !geography) this._pendingGeographyFit = object.handle
     this._loadPlaceVectors(selection, {fit: fit && !geography})
+  }
+
+  _resolvedGeography(handle) {
+    return resolvedPlaceGeography(
+      handle,
+      this._placeGeographies.records,
+      this._placeGeographies.geographies
+    )
   }
 
   _fitPlaceGeography(geometry) {
