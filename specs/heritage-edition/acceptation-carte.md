@@ -1,0 +1,38 @@
+---
+id: HERITAGE-AC-007
+type: AcceptanceCriterion
+namespace: gramps-web.heritage-edition
+status: accepted
+title: Retrouver sur la carte les lieux des événements d’un filtre
+tags: [carte]
+relations:
+  verifies:
+    - HERITAGE-REQ-005
+artifacts:
+  - type: test
+    path: test/unit/mapPlaceGeographies.test.js
+---
+
+# Retrouver sur la carte les lieux des événements d’un filtre
+
+- Un filtre de date et de type conserve les épingles et les zones des lieux
+  ayant un événement correspondant. Sélectionner une représentation ouvre
+  les événements correspondants pour ce lieu ou sa zone.
+- Les repères voisins sont regroupés dans la vue d’ensemble. En se
+  rapprochant, une zone surfacique suffisamment grande à l’écran devient un
+  contour, tandis qu’un point exact reste une épingle.
+- Une référence à un nœud ou à une relation OSM peut fournir la géométrie
+  d’un lieu sans coordonnées enregistrées. Une géométrie incomplète ou une
+  identité OSM ambiguë ne produit aucune position inventée.
+- Le lieu enfant sans géométrie conserve sa propre fiche et ses événements.
+  Si une zone parente est établie, les événements peuvent figurer dans cette
+  zone avec leur lieu d’origine et aucun point précis ne leur est attribué.
+- Les GeoJSON disponibles dans les médias constituent une voie de lecture
+  indépendante du service OSM configuré.
+
+## Vérification
+
+Couvrir par test la résolution des références, la géométrie des repères, la
+transformation selon le zoom et l’agrégation des événements. Dans le
+navigateur, vérifier le filtre des naissances avec plusieurs lieux et
+sélectionner un contour ainsi qu’un lieu d’une zone parente.

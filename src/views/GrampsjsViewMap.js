@@ -48,6 +48,12 @@ import {WikidataBuildingsController} from '../wikidataBuildingsController.ts'
 import {countEventTypes, filterPlaces, yearRange} from '../mapFilters.js'
 import {personEventsUrl} from '../personEventFilters.js'
 import {PlaceVectorsController} from '../placeVectorsController.ts'
+import {MapPlaceGeographiesController} from '../mapPlaceGeographiesController.js'
+import {
+  areaAtZoom,
+  exactPlacePosition,
+  placeGeographyGroups,
+} from '../mapPlaceGeographies.js'
 
 const EMPTY_ARRAY = []
 const EMPTY_HANDLES = new Set()
@@ -163,6 +169,14 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._pendingPerson = null
     this._zoom = getMapViewport()?.zoom ?? DEFAULT_ZOOM
     this._wikidata = new WikidataBuildingsController(this)
+    this._placeGeographies = new MapPlaceGeographiesController(
+      this,
+      (handle, geometry) => {
+        if (this._pendingGeographyFit !== handle) return
+        this._pendingGeographyFit = null
+        this._fitPlaceGeography(geometry)
+      }
+    )
     // KML, GPX and GeoJSON files of the selected place.
     this._placeVectors = new PlaceVectorsController(this, {
       apiGet: endpoint => this.appState.apiGet(endpoint),
@@ -251,6 +265,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   _select(selection) {
     this._selection = selection
+    this._pendingGeographyFit = null
     this._hoveredPlace = ''
     this._placeVectors.cancel()
     this._fitPersonFilterPending = false
@@ -283,29 +298,85 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     return EMPTY_ARRAY
   }
 
-  get _placesForMap() {
-    const selectedHandle =
+  get _mapPlaceGroups() {
+    const selected =
       this._selection?.type === 'place' ? this._selection.handle : null
     const selectedPlace =
-      selectedHandle &&
-      !this._filteredPlaces.some(place => place.handle === selectedHandle)
-        ? this._dataPlaces.find(place => place.handle === selectedHandle)
-        : null
-    const places = selectedPlace
-      ? [...this._filteredPlaces, selectedPlace]
-      : this._filteredPlaces
-    return places
-      .filter(place => this._hasCoords(place))
-      .map(({handle, profile: {name, lat, long}}) => ({
-        handle,
-        name,
-        lat,
-        long,
-      }))
+      selected && this._dataPlaces.find(place => place.handle === selected)
+    const filtered =
+      selectedPlace &&
+      !this._filteredPlaces.some(place => place.handle === selected)
+        ? [...this._filteredPlaces, selectedPlace]
+        : this._filteredPlaces
+    return placeGeographyGroups({
+      places: this._dataPlaces,
+      filtered,
+      records: this._placeGeographies.records,
+      geographies: new Map(
+        [...this._placeGeographies.geographies].filter(
+          ([, geometry]) =>
+            !this._hiddenOverlaysHandles.includes(geometry.mediaHandle)
+        )
+      ),
+      eventsByPlace: this._eventsByPlace,
+      filteredEvents: this._eventHandlesByPlace,
+      filtersActive:
+        this._timeFilter ||
+        this._eventTypes.length > 0 ||
+        this._personFilter != null,
+      selection: selected,
+    })
+  }
+
+  _showPlaceArea(group) {
+    return (
+      !group.point &&
+      group.geometry?.kind === 'area' &&
+      areaAtZoom(group.geometry.bounds, this._zoom, this._viewport)
+    )
+  }
+
+  _placeMarkers(groups) {
+    return groups
+      .filter(group => !this._showPlaceArea(group))
+      .map(group => {
+        const [long, lat] = group.point ?? group.geometry.position
+        const approximate = !group.point && group.geometry.kind === 'area'
+        return {
+          handle: group.place.handle,
+          lat,
+          long,
+          approximate,
+          name: approximate
+            ? `${group.place.profile.name} · ${this._('Area only')}`
+            : group.place.profile.name,
+          eventCount: group.eventHandles.size,
+        }
+      })
+  }
+
+  get _placesForMap() {
+    return this._placeMarkers(this._mapPlaceGroups)
+  }
+
+  _updatePlaceGeographies() {
+    this._placeGeographies.setPlaces(
+      this._filteredPlaces
+        .filter(place => !exactPlacePosition(place))
+        .map(place => place.handle),
+      this._selection?.type === 'place' ? this._selection.handle : null
+    )
   }
 
   renderContent() {
     const center = this._getMapCenter()
+    const groups = this._mapPlaceGroups
+    const areas = groups
+      .filter(group => this._showPlaceArea(group))
+      .map(({place, geometry}) => ({
+        handle: place.handle,
+        shapes: geometry.shapes,
+      }))
     const saved = getMapViewport()
     const zoom = saved ? saved.zoom : DEFAULT_ZOOM
     return html`
@@ -339,7 +410,8 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
             : EMPTY_ARRAY}"
         ></grampsjs-map-person-lines-layer>
         <grampsjs-map-places-layer
-          .places="${this._placesForMap}"
+          .places="${this._placeMarkers(groups)}"
+          .areas="${areas}"
           .highlightedHandles="${this._highlightedHandles}"
         ></grampsjs-map-places-layer
       ></grampsjs-map>
@@ -376,7 +448,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     `
   }
 
-  _renderPlaceDetails() {
+  _renderPlaceDetails(groups = this._mapPlaceGroups) {
     const selection = this._selection
     if (selection?.type === 'person') {
       return this._renderPersonBox(selection)
@@ -395,6 +467,10 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     if (selection?.type !== 'place') {
       return ''
     }
+    const group = groups.find(item => item.place.handle === selection.handle)
+    const area = group?.geometry?.kind === 'area' && !group?.point
+    const related =
+      area && [...group.places].some(handle => handle !== selection.handle)
     // Mount a new panel so the selected event handles never filter the
     // previous place's data while the new details are loading.
     return keyed(
@@ -405,6 +481,10 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
           name="${selection.name}"
           .eventHandles="${this._eventHandlesByPlace.get(selection.handle) ??
           null}"
+          .areaOnly="${Boolean(area)}"
+          .relatedEventHandles="${related
+            ? [...group.eventHandles]
+            : EMPTY_ARRAY}"
           .appState="${this.appState}"
         ></grampsjs-place-box>
       `
@@ -766,7 +846,18 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
       this.flyTo(object.profile.lat, object.profile.long)
     }
     // A place without coordinates is shown by its map files alone.
-    this._loadPlaceVectors(selection, {fit: flyTo && !this._hasCoords(object)})
+    this._updatePlaceGeographies()
+    const geography = this._placeGeographies.geographies.get(selection.handle)
+    const fit = flyTo && !this._hasCoords(object)
+    if (fit && geography) this._fitPlaceGeography(geography)
+    if (fit && !geography) this._pendingGeographyFit = object.handle
+    this._loadPlaceVectors(selection, {fit: fit && !geography})
+  }
+
+  _fitPlaceGeography(geometry) {
+    if (this._hiddenOverlaysHandles.includes(geometry.mediaHandle)) return
+    if (geometry.kind === 'area') this._mapEl?.fitBounds(geometry.bounds)
+    else this.flyTo(geometry.position[1], geometry.position[0])
   }
 
   // Draws the KML, GPX and GeoJSON files of the selected place. A place that no
@@ -829,9 +920,16 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
   }
 
   _renderVectorLayers() {
+    const selected =
+      this._selection?.type === 'place' ? this._selection.handle : null
+    const areaMedia =
+      this._placeGeographies.geographies.get(selected)?.mediaHandle
     return repeat(
       this._placeVectors.layers.filter(
-        l => l.data && !this._hiddenOverlaysHandles.includes(l.handle)
+        l =>
+          l.data &&
+          l.handle !== areaMedia &&
+          !this._hiddenOverlaysHandles.includes(l.handle)
       ),
       layer => layer.handle,
       layer => html`
@@ -1008,6 +1106,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     )
     this._filteredPlaces = places
     this._eventHandlesByPlace = eventHandlesByPlace
+    this._updatePlaceGeographies()
     this._personRouteEvents =
       this._personFilter?.mode === 'self'
         ? [...eventHandlesByPlace].flatMap(([place, handles]) =>
@@ -1021,12 +1120,14 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   firstUpdated() {
     this._fetchPlaces()
+    this._placeGeographies.refresh()
     this._fetchDataLayers()
     this._fetchEvents()
   }
 
   _fetchDataAll() {
     this._fetchPlaces()
+    this._placeGeographies.refresh()
     this._fetchDataLayers()
     this._fetchEvents()
     if (this._selection?.type === 'place') {
@@ -1122,7 +1223,12 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
       this.error = false
       this._dataPlaces = data.data
       this._applyPlaceFilter()
-      if (!this._personFilter && !this._selection && !getMapViewport()) {
+      if (
+        !this._personFilter &&
+        !this._selection &&
+        !getMapViewport() &&
+        this._dataPlaces.some(exactPlacePosition)
+      ) {
         const center = this._getMapCenter()
         this._mapEl?.jumpTo(center[0], center[1], 6)
       }

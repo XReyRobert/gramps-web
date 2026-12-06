@@ -1,0 +1,71 @@
+---
+id: HERITAGE-REQ-005
+type: Requirement
+namespace: gramps-web.heritage-edition
+status: accepted
+title: Afficher les lieux et événements filtrés dans Carte
+tags: [carte]
+relations:
+  refines:
+    - HERITAGE-VISION-001
+artifacts:
+  - type: file
+    path: src/views/GrampsjsViewMap.js
+  - type: file
+    path: src/mapPlaceGeographies.js
+  - type: file
+    path: src/mapPlaceGeographiesController.js
+  - type: file
+    path: src/components/GrampsjsMapPlacesLayer.js
+---
+
+# Afficher les lieux et événements filtrés dans Carte
+
+Carte réutilise ses filtres d’événements pour afficher l’ensemble des lieux
+correspondants. Les coordonnées enregistrées et les nœuds OSM d’identité
+vérifiée donnent des épingles précises. Une géométrie surfacique vérifiée est
+représentée par un repère de zone à distance et par son contour quand le zoom
+permet de le lire. Les repères se regroupent dans la vue d’ensemble.
+
+La référence OSM est résolue par un service compatible avec Nominatim
+`/lookup`, à partir du type et de l’identifiant natifs. Le déploiement choisit
+le fournisseur et, pour le référentiel PBF, l’édition de la source. Un GeoJSON
+surfacique joint à la fiche sert aussi à afficher un lieu. L’affichage
+conserve l’attribution des données OSM.
+
+Un événement à un lieu dépourvu de géométrie peut être compté dans une zone
+parente connue. La fiche de la zone indique la nature du repère et liste les
+événements correspondant au filtre en conservant leurs lieux d’origine.
+
+## Acceptation
+
+- [HERITAGE-AC-007](acceptation-carte.md)
+
+## Configuration du référentiel
+
+Dans le `config.js` servi par Gramps Web, `mapOsmLookupUrl` désigne la route
+`/lookup` d’un proxy ou du référentiel. Elle reçoit `osm_ids`, `format=geojson`,
+`polygon_geojson=1` et `addressdetails=0`. Elle renvoie une `FeatureCollection`
+dont chaque objet géographique porte `properties.osm_type` et
+`properties.osm_id`. La route accepte le fournisseur choisi côté serveur.
+Une URL relative permet d’utiliser le même hôte que le frontend. Un import
+qui conserve seulement l’URL OSM ne transmet pas l’édition au navigateur.
+Une route comme `/editions/drome-20261205/lookup` limite alors le fournisseur
+à cette édition. Un service couvrant plusieurs éditions choisit l’édition
+côté serveur pour chaque identité native. Carte vérifie que le type et
+l’identifiant renvoyés correspondent à la référence demandée.
+
+```js
+window.grampsjsConfig = {
+  mapOsmLookupUrl: '/geography/lookup',
+  mapOsmLookupOnSelection: false,
+}
+```
+
+Sur le référentiel local, Carte peut résoudre les lieux en arrière-plan avec
+un maximum de quatre lectures simultanées. Pour un proxy utilisant le
+Nominatim public, activer `mapOsmLookupOnSelection: true`. Le proxy assure
+le cache, l’identification de l’application et le plafond global d’une
+requête par seconde. Le navigateur n’interroge pas directement ce serveur
+public pour les contours. En l’absence d’URL configurée, Carte peut utiliser
+les GeoJSON joints qui déclarent la provenance OSM de leur surface.

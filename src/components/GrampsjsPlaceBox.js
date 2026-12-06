@@ -74,6 +74,9 @@ export class GrampsjsPlaceBox extends GrampsjsConnectedComponent {
       handle: {type: String},
       name: {type: String},
       eventHandles: {attribute: false},
+      relatedEventHandles: {attribute: false},
+      areaOnly: {type: Boolean},
+      _areaEvents: {state: true},
     }
   }
 
@@ -82,6 +85,35 @@ export class GrampsjsPlaceBox extends GrampsjsConnectedComponent {
     this.handle = ''
     this.name = ''
     this.eventHandles = null
+    this.relatedEventHandles = []
+    this.areaOnly = false
+    this._areaEvents = null
+    this._areaEventKey = ''
+  }
+
+  willUpdate(changed) {
+    super.willUpdate(changed)
+    if (!changed.has('relatedEventHandles')) return
+    const handles = this.relatedEventHandles ?? []
+    const key = handles.join(',')
+    if (key === this._areaEventKey) return
+    this._areaEventKey = key
+    this._areaEvents = null
+    if (handles.length) this._loadAreaEvents(handles, key)
+  }
+
+  async _loadAreaEvents(handles, key) {
+    const lang = this.appState.i18n?.lang || 'en'
+    const results = []
+    for (let i = 0; i < handles.length; i += 100) {
+      const batch = handles.slice(i, i + 100)
+      const result = await this.appState.apiGet(
+        `/api/events/?handles=${batch.join(',')}&profile=all&locale=${lang}`
+      )
+      if (this._areaEventKey !== key || !('data' in result)) return
+      results.push(...result.data)
+    }
+    this._areaEvents = results
   }
 
   getUrl() {
@@ -107,10 +139,12 @@ export class GrampsjsPlaceBox extends GrampsjsConnectedComponent {
     if (!place) return ''
     const events = place.extended?.backlinks?.event ?? []
     const profiles = place.profile?.references?.event ?? []
-    const {events: shownEvents, profiles: shownProfiles} = this._placeEvents(
-      events,
-      profiles
-    )
+    const {events: shownEvents, profiles: shownProfiles} = this._areaEvents
+      ? {
+          events: this._areaEvents,
+          profiles: this._areaEvents.map(event => event.profile),
+        }
+      : this._placeEvents(events, profiles)
     const lat = place.lat
     const long = place.long
     const hasCoords =
@@ -130,7 +164,7 @@ export class GrampsjsPlaceBox extends GrampsjsConnectedComponent {
               height="16"
               width="16"
             ></grampsjs-icon>
-            ${this._('No coordinates')}
+            ${this._(this.areaOnly ? 'Area only' : 'No coordinates')}
           </p>`}
       ${place.media_list?.length
         ? html`
@@ -144,7 +178,9 @@ export class GrampsjsPlaceBox extends GrampsjsConnectedComponent {
         : ''}
       ${shownEvents.length
         ? html`
-            <h3>${this._('Events')}</h3>
+            <h3>
+              ${this._(this._areaEvents ? 'Events in this area' : 'Events')}
+            </h3>
             <grampsjs-events
               useSummary
               sorted
