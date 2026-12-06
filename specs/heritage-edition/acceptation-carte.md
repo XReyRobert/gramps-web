@@ -19,6 +19,10 @@ artifacts:
 
 # Retrouver sur la carte les lieux des événements d’un filtre
 
+- Avec le référentiel local France, ouvrir Carte sur un arbre dont les
+  événements ont des lieux référencés uniquement par OSM affiche ces lieux
+  sans sélection. La première vue cadre les lieux disponibles et une vue
+  enregistrée est restaurée.
 - Un filtre de date et de type conserve les épingles et les zones des lieux
   ayant un événement correspondant. Sélectionner une représentation ouvre
   les événements correspondants pour ce lieu ou sa zone.

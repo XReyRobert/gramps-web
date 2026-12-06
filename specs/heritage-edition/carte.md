@@ -29,6 +29,13 @@ vérifiée donnent des épingles précises. Une géométrie surfacique vérifié
 représentée par un repère de zone à distance et par son contour quand le zoom
 permet de le lire. Les repères se regroupent dans la vue d’ensemble.
 
+Sur le déploiement Heritage relié au référentiel local France, la vue
+d’ensemble résout les références OSM dès l’ouverture de Carte, sans filtre
+ni sélection. Le chargement est signalé tant que la carte attend ses
+premiers repères. Si aucune fiche de lieu ne contient de coordonnées, le
+premier cadrage couvre les lieux des événements dont la géométrie a été
+résolue. Une vue déjà enregistrée est conservée.
+
 La sélection d’une personne affiche ses événements et ceux de ses familles.
 Sur un référentiel local configuré pour ce parcours, Carte résout les lieux
 des événements correspondants et cadre ceux qu’elle sait représenter. Les

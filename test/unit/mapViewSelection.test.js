@@ -832,6 +832,76 @@ describe('map view: other selections', () => {
 })
 
 describe('map view: loading places', () => {
+  it.each([false, true])(
+    'loads OSM-only events on entry with a saved viewport: %s',
+    async saved => {
+      const {view, map} = makeView()
+      const config = window.grampsjsConfig
+      window.grampsjsConfig = {
+        mapOsmLookupUrl: '/lookup',
+        mapOsmLookupOnSelection: false,
+      }
+      if (saved) {
+        view._handleMoveEnd({
+          detail: {bounds: {}, center: {lat: 45, lng: 4}, zoom: 8},
+        })
+      }
+      view.active = true
+      view._bounds = {_sw: {}, _ne: {}}
+      view._dataPlaces = [PLACES[2]]
+      seedEvents(view, EVENTS)
+      view._applyPlaceFilter()
+      const fetchGeometry = vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              properties: {osm_type: 'node', osm_id: 123},
+              geometry: {type: 'Point', coordinates: [5, 44]},
+            },
+          ],
+        }),
+      }))
+      vi.stubGlobal('fetch', fetchGeometry)
+      try {
+        view.appState.apiGet.mockImplementation(async url => ({
+          data: url.startsWith('/api/places/')
+            ? [
+                {
+                  handle: 'P3',
+                  urls: [{path: 'https://www.openstreetmap.org/node/123'}],
+                },
+              ]
+            : [],
+        }))
+        await view._placeGeographies.refresh()
+        await vi.waitFor(
+          () => expect(view._placeGeographies.pending).to.be.false
+        )
+        expect(visiblePlaces(view)).to.deep.equal(['P3'])
+        expect(fetchGeometry).toHaveBeenCalledTimes(1)
+        expect(view._selection).to.equal(null)
+        expect(view._personFilter).to.equal(null)
+        expect(map.fitBounds).toHaveBeenCalledTimes(saved ? 0 : 1)
+        if (!saved) {
+          expect(map.fitBounds).toHaveBeenCalledWith(
+            [
+              [5, 44],
+              [5, 44],
+            ],
+            {maxZoom: 6, duration: 0}
+          )
+        }
+      } finally {
+        view._placeGeographies.hostDisconnected()
+        window.grampsjsConfig = config
+        vi.unstubAllGlobals()
+      }
+    }
+  )
+
   it('centres a first visit on the places', async () => {
     const {view, map} = makeView()
     view._getPlaces = vi.fn().mockResolvedValue({data: PLACES})

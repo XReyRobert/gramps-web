@@ -48,8 +48,10 @@ relais le droit de lecture sur ce secret.
 
 Le relais envoie l’authentification Basic et les en-têtes `Surreal-Auth-NS:
 geography` et `Surreal-Auth-DB: france` uniquement vers cette URL HTTPS exacte.
-Les redirections amont sont désactivées. Côté navigateur, `config.js` conserve
-les deux réglages de l’exemple local et aucune valeur d’authentification.
+Les redirections amont sont désactivées. Le [profil France](config.lideal.js)
+utilise `mapOsmLookupOnSelection: false` pour faire apparaître les lieux OSM
+dès l’ouverture de Carte. Le navigateur reçoit uniquement la configuration
+de l’affichage et l’URL même origine.
 [Authentification HTTP SurrealDB](https://surrealdb.com/docs/reference/protocols/http-protocol#authentication)
 
 ### Instance Heritage existante sur loopback

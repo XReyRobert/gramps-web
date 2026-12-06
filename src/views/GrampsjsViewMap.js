@@ -73,7 +73,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
           border-top: 1px solid var(--grampsjs-divider-strong-color);
         }
 
-        .wikidata-hint {
+        .map-hint {
           position: absolute;
           bottom: 44px;
           left: 50%;
@@ -168,6 +168,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._pendingPlace = null
     this._pendingPerson = null
     this._zoom = getMapViewport()?.zoom ?? DEFAULT_ZOOM
+    this._initialGeographyFitDone = false
     this._wikidata = new WikidataBuildingsController(this)
     this._placeGeographies = new MapPlaceGeographiesController(
       this,
@@ -176,7 +177,11 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         this._pendingGeographyFit = null
         this._fitPlaceGeography(geometry)
       },
-      () => this._fitPersonFilter()
+      () => {
+        this._fitPersonFilter()
+        this._fitInitialGeographies()
+        this.requestUpdate()
+      }
     )
     // KML, GPX and GeoJSON files of the selected place.
     this._placeVectors = new PlaceVectorsController(this, {
@@ -422,8 +427,15 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
           .attribution="${this._('OpenStreetMap contributors')}"
         ></grampsjs-map-places-layer
       ></grampsjs-map>
-      ${this._wikidataVisible && this._zoom < WIKIDATA_MIN_ZOOM
-        ? html`<div class="wikidata-hint">
+      ${groups.length === 0 &&
+      (this._placesRequest ||
+        this._eventsRequest ||
+        this._placeGeographies.pending)
+        ? html`<div class="map-hint" role="status">
+            ${this._('Loading...')}
+          </div>`
+        : this._wikidataVisible && this._zoom < WIKIDATA_MIN_ZOOM
+        ? html`<div class="map-hint">
             ${this._('Zoom in to see Wikidata buildings')}
           </div>`
         : ''}
@@ -559,6 +571,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
       }
       this._applyPendingPlace()
       this._applyPendingPerson()
+      this._fitInitialGeographies()
       this._searchbox?.focus()
     }
     const prevLang = changed.get('appState')?.i18n?.lang
@@ -1085,6 +1098,41 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     // The saved layer settings can have the building layer switched on.
     this._updateWikidataBuildings({immediate: true})
     this._fitPersonFilter()
+    this._fitInitialGeographies()
+  }
+
+  _fitInitialGeographies() {
+    if (
+      this._initialGeographyFitDone ||
+      !this.active ||
+      !this._mapEl?._map ||
+      Object.keys(this._bounds).length === 0 ||
+      this._selection ||
+      this._personFilter ||
+      this._pendingPlace ||
+      this._pendingPerson ||
+      this._placesRequest ||
+      this._eventsRequest ||
+      this._placeGeographies.pending ||
+      getMapViewport() ||
+      this._dataPlaces.some(exactPlacePosition)
+    ) {
+      return
+    }
+    const positions = this._mapPlaceGroups
+      .filter(group => group.eventHandles.size > 0)
+      .map(group => group.geometry.position)
+    if (positions.length === 0) return
+    this._initialGeographyFitDone = true
+    const lats = positions.map(([, lat]) => lat)
+    const lngs = positions.map(([lng]) => lng)
+    this._mapEl.fitBounds(
+      [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      ],
+      {maxZoom: 6, duration: 0}
+    )
   }
 
   _handleMoveEnd(e) {
