@@ -11,6 +11,8 @@ relations:
 artifacts:
   - type: test
     path: test/unit/mapPlaceGeographies.test.js
+  - type: test
+    path: deployment/map-lookup/test_relay.py
 ---
 
 # Retrouver sur la carte les lieux des événements d’un filtre
@@ -36,3 +38,5 @@ Couvrir par test la résolution des références, la géométrie des repères, l
 transformation selon le zoom et l’agrégation des événements. Dans le
 navigateur, vérifier le filtre des naissances avec plusieurs lieux et
 sélectionner un contour ainsi qu’un lieu d’une zone parente.
+
+[Recette dans Chrome sur Wasm et Nominatim](../../deployment/map-lookup/recette-carte.md)

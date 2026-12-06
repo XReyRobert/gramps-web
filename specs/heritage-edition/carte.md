@@ -17,6 +17,8 @@ artifacts:
     path: src/mapPlaceGeographiesController.js
   - type: file
     path: src/components/GrampsjsMapPlacesLayer.js
+  - type: file
+    path: deployment/map-lookup/relay.py
 ---
 
 # Afficher les lieux et événements filtrés dans Carte
@@ -58,14 +60,17 @@ l’identifiant renvoyés correspondent à la référence demandée.
 ```js
 window.grampsjsConfig = {
   mapOsmLookupUrl: '/geography/lookup',
-  mapOsmLookupOnSelection: false,
+  mapOsmLookupOnSelection: true,
 }
 ```
 
-Sur le référentiel local, Carte peut résoudre les lieux en arrière-plan avec
-un maximum de quatre lectures simultanées. Pour un proxy utilisant le
-Nominatim public, activer `mapOsmLookupOnSelection: true`. Le proxy assure
+Sur le référentiel local, `mapOsmLookupOnSelection: false` permet aussi de
+résoudre les lieux en arrière-plan avec un maximum de quatre lectures
+simultanées. Pour un proxy utilisant le Nominatim public, conserver
+`mapOsmLookupOnSelection: true`. Le proxy assure
 le cache, l’identification de l’application et le plafond global d’une
 requête par seconde. Le navigateur n’interroge pas directement ce serveur
 public pour les contours. En l’absence d’URL configurée, Carte peut utiliser
 les GeoJSON joints qui déclarent la provenance OSM de leur surface.
+
+[Déployer le relais `/lookup`](../../deployment/map-lookup/README.md)

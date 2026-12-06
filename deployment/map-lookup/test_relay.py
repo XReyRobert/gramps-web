@@ -1,0 +1,104 @@
+import io
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from email.message import Message
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from relay import LookupRelay, PUBLIC_INTERVAL, PUBLIC_URL
+
+
+EMPTY_RESULT = b'{"type":"FeatureCollection","features":[]}'
+OPTIONS = 'format=geojson&polygon_geojson=1&addressdetails=0'
+
+
+def request(app, query=f'osm_ids=R84754&{OPTIONS}', *, method='GET', path='/lookup'):
+    response = []
+    body = b''.join(app({
+        'PATH_INFO': path,
+        'REQUEST_METHOD': method,
+        'QUERY_STRING': query,
+        'HTTP_AUTHORIZATION': 'secret-test-token',
+        'HTTP_COOKIE': 'session=secret-test-cookie',
+    }, lambda status, headers: response.append(status)))
+    return int(response[0].split()[0]), body
+
+
+class LookupRelayTest(unittest.TestCase):
+    def setUp(self):
+        folder = self.enterContext(TemporaryDirectory())
+        self.cache = Path(folder) / 'cache.sqlite3'
+
+    def public_app(self):
+        return LookupRelay(PUBLIC_URL, 'Heritage test', public_cache=self.cache)
+
+    def test_only_one_id_and_fixed_options_reach_the_provider(self):
+        app = self.public_app()
+        with patch.object(app, 'fetch') as fetch:
+            self.assertEqual(request(app, method='POST')[0], 405)
+            self.assertEqual(request(app, path='/search')[0], 404)
+            for query in (
+                f'osm_ids=R84754,N10&{OPTIONS}',
+                f'osm_ids=R84754&{OPTIONS}&email=other',
+                f'osm_ids=R0&{OPTIONS}',
+                f'osm_ids=R9999999999999999999&{OPTIONS}',
+                'osm_ids=R84754&format=json&polygon_geojson=1&addressdetails=0',
+                'osm_ids=R84754&format=geojson&polygon_geojson=0&addressdetails=0',
+                'osm_ids=R84754&format=geojson&polygon_geojson=1&format=geojson',
+            ):
+                with self.subTest(query=query):
+                    self.assertEqual(request(app, query)[0], 400)
+            fetch.assert_not_called()
+
+    def test_local_provider_keeps_the_edition_and_never_forwards_browser_identity(self):
+        endpoint = 'http://127.0.0.1:18867/editions/drome-20261205/lookup'
+        app = LookupRelay(endpoint, 'Heritage test')
+        with patch.object(app.opener, 'open', return_value=io.BytesIO(EMPTY_RESULT)) as fetch:
+            self.assertEqual(request(app), (200, EMPTY_RESULT))
+            upstream = fetch.call_args.args[0]
+            self.assertEqual(upstream.full_url, f'{endpoint}?osm_ids=R84754&{OPTIONS}')
+            self.assertEqual(upstream.get_header('User-agent'), 'Heritage test')
+            for header in ('Authorization', 'Cookie', 'Referer'):
+                self.assertIsNone(upstream.get_header(header))
+
+    def test_public_requests_share_a_rate_limit_and_cache_survives_restart(self):
+        app = self.public_app()
+        app.next_request = time.monotonic()
+        starts = []
+
+        def fetch(_osm_id):
+            starts.append(time.monotonic())
+            return EMPTY_RESULT
+
+        def lookup(osm_id):
+            return request(app, f'{OPTIONS}&osm_ids={osm_id}')
+
+        with patch.object(app, 'fetch', side_effect=fetch), ThreadPoolExecutor(4) as executor:
+            self.assertEqual(list(executor.map(lookup, ('R84754', 'N10', 'R84754'))),
+                             [(200, EMPTY_RESULT)] * 3)
+        self.assertEqual(len(starts), 2)
+        self.assertGreaterEqual(starts[1] - starts[0], PUBLIC_INTERVAL - 0.01)
+
+        restarted = self.public_app()
+        with patch.object(restarted, 'fetch') as upstream:
+            self.assertEqual(request(restarted), (200, EMPTY_RESULT))
+            upstream.assert_not_called()
+
+    def test_public_backoff_prevents_second_request_after_throttling(self):
+        app = self.public_app()
+        app.next_request = time.monotonic()
+        headers = Message()
+        headers['Retry-After'] = '120'
+        error = HTTPError(PUBLIC_URL, 429, 'Too Many Requests', headers, io.BytesIO())
+        with patch.object(app, 'fetch', side_effect=error) as fetch:
+            self.assertEqual(request(app)[0], 503)
+            self.assertEqual(request(app, f'osm_ids=N10&{OPTIONS}')[0], 503)
+            fetch.assert_called_once_with('R84754')
+        self.assertGreater(app.backoff_until - time.monotonic(), 119)
+
+
+if __name__ == '__main__':
+    unittest.main()
