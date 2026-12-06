@@ -21,7 +21,8 @@ LOOKUP_OPTIONS = {'format': 'geojson', 'polygon_geojson': '1', 'addressdetails':
 OSM_ID = re.compile(r'[NWR][1-9][0-9]{0,18}')
 MAX_BYTES = 16 * 1024 * 1024
 PUBLIC_INTERVAL = 1.05
-CACHE_TTL = 7 * 86400
+PUBLIC_CACHE_TTL = 7 * 86400
+LOCAL_CACHE_TTL = 3600
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -30,24 +31,32 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 class LookupRelay:
-    def __init__(self, endpoint, user_agent, *, public_cache=None, upstream_headers=None):
+    def __init__(
+        self, endpoint, user_agent, *, public_cache=None, local_cache=None, upstream_headers=None
+    ):
         self.endpoint = endpoint
         self.user_agent = user_agent
         self.public_cache = public_cache
+        self.cache = public_cache or local_cache
         self.upstream_headers = upstream_headers or {}
         self.opener = build_opener(ProxyHandler({}), NoRedirect())
         self.lock = Lock()
         self.next_request = time.monotonic() + PUBLIC_INTERVAL
         self.backoff_until = 0
-        if self.public_cache:
-            with closing(sqlite3.connect(self.public_cache)) as db, db:
-                db.execute('''
-                    CREATE TABLE IF NOT EXISTS lookup_cache (
-                        osm_id TEXT PRIMARY KEY,
-                        expires REAL NOT NULL,
-                        geojson BLOB NOT NULL
-                    )
-                ''')
+        if self.cache:
+            try:
+                with closing(sqlite3.connect(self.cache)) as db, db:
+                    db.execute('''
+                        CREATE TABLE IF NOT EXISTS lookup_cache (
+                            osm_id TEXT PRIMARY KEY,
+                            expires REAL NOT NULL,
+                            geojson BLOB NOT NULL
+                        )
+                    ''')
+            except sqlite3.Error:
+                if self.public_cache:
+                    raise
+                self.cache = None
 
     def __call__(self, environ, start_response):
         def respond(status, body=b'', headers=()):
@@ -68,7 +77,7 @@ class LookupRelay:
         if not osm_id:
             return respond('400 Bad Request')
         try:
-            body = self.lookup_public(osm_id) if self.public_cache else self.fetch(osm_id)
+            body = self.lookup_public(osm_id) if self.public_cache else self.lookup_local(osm_id)
         except HTTPError as error:
             error.close()
             return respond('502 Bad Gateway')
@@ -78,15 +87,49 @@ class LookupRelay:
             return respond('503 Service Unavailable')
         return respond('200 OK', body)
 
+    @staticmethod
+    def read_cache(db, key):
+        row = db.execute(
+            'SELECT geojson FROM lookup_cache WHERE osm_id = ? AND expires > ?',
+            (key, time.time()),
+        ).fetchone()
+        return row[0] if row else None
+
+    @staticmethod
+    def write_cache(db, key, geojson, ttl):
+        now = time.time()
+        db.execute('DELETE FROM lookup_cache WHERE expires <= ?', (now,))
+        db.execute(
+            'INSERT OR REPLACE INTO lookup_cache VALUES (?, ?, ?)',
+            (key, now + ttl, geojson),
+        )
+
+    def lookup_local(self, osm_id):
+        if not self.cache:
+            return self.fetch(osm_id)
+        key = f'{self.endpoint}#{osm_id}'
+        try:
+            with closing(sqlite3.connect(self.cache, timeout=0.25)) as db:
+                cached = self.read_cache(db, key)
+        except sqlite3.Error:
+            return self.fetch(osm_id)
+        if cached is not None:
+            return cached
+
+        geojson = self.fetch(osm_id)
+        try:
+            with closing(sqlite3.connect(self.cache, timeout=0.25)) as db, db:
+                self.write_cache(db, key, geojson, LOCAL_CACHE_TTL)
+        except sqlite3.Error:
+            pass
+        return geojson
+
     def lookup_public(self, osm_id):
         # All public traffic for this deployment goes through this one worker.
         with self.lock, closing(sqlite3.connect(self.public_cache)) as db, db:
-            cached = db.execute(
-                'SELECT geojson FROM lookup_cache WHERE osm_id = ? AND expires > ?',
-                (osm_id, time.time()),
-            ).fetchone()
-            if cached:
-                return cached[0]
+            cached = self.read_cache(db, osm_id)
+            if cached is not None:
+                return cached
             if time.monotonic() < self.backoff_until:
                 return None
             time.sleep(max(0, self.next_request - time.monotonic()))
@@ -99,12 +142,7 @@ class LookupRelay:
                 self.backoff_until = time.monotonic() + retry_delay(error.headers)
                 error.close()
                 return None
-            now = time.time()
-            db.execute('DELETE FROM lookup_cache WHERE expires <= ?', (now,))
-            db.execute(
-                'INSERT OR REPLACE INTO lookup_cache VALUES (?, ?, ?)',
-                (osm_id, now + CACHE_TTL, geojson),
-            )
+            self.write_cache(db, osm_id, geojson, PUBLIC_CACHE_TTL)
             return geojson
 
     def fetch(self, osm_id):
@@ -184,15 +222,21 @@ def create_app(settings=None):
         raise ValueError('Configure the private lookup relay URL without credentials or query parameters')
     username = settings.get('HERITAGE_MAP_SURREAL_USERNAME', '')
     password = settings.get('HERITAGE_MAP_SURREAL_PASSWORD', '')
+    local_cache = settings.get('HERITAGE_MAP_LOCAL_CACHE')
     if endpoint == SURREAL_FRANCE_URL:
         if not username.strip() or ':' in username or not password:
             raise ValueError('The SurrealDB France endpoint requires its dedicated reader credentials')
         basic_token = base64.b64encode(f'{username}:{password}'.encode()).decode('ascii')
-        return LookupRelay(endpoint, 'Gramps-Web-Heritage-Edition', upstream_headers={
-            'Authorization': f'Basic {basic_token}',
-            'Surreal-Auth-NS': 'geography',
-            'Surreal-Auth-DB': 'france',
-        })
+        return LookupRelay(
+            endpoint,
+            'Gramps-Web-Heritage-Edition',
+            local_cache=local_cache,
+            upstream_headers={
+                'Authorization': f'Basic {basic_token}',
+                'Surreal-Auth-NS': 'geography',
+                'Surreal-Auth-DB': 'france',
+            },
+        )
     if username or password:
         raise ValueError('SurrealDB reader credentials require the fixed HTTPS France endpoint')
-    return LookupRelay(endpoint, 'Gramps-Web-Heritage-Edition')
+    return LookupRelay(endpoint, 'Gramps-Web-Heritage-Edition', local_cache=local_cache)

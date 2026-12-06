@@ -31,6 +31,11 @@ Avec la résolution à la sélection, `mapOsmLookupOnPersonSelection: true`
 autorise les lectures pour les lieux filtrés d’une personne sélectionnée.
 Réservez cette option aux référentiels locaux.
 
+`HERITAGE_MAP_LOCAL_CACHE` peut désigner un fichier SQLite sur un volume de
+cache. Les processus du relais y partagent pendant une heure les réponses
+valides, par URL amont et identifiant OSM. Ce réglage évite de relire les
+contours auprès du référentiel à chaque retour sur Carte.
+
 ### SurrealDB `geography/france`
 
 Utilisez `HERITAGE_MAP_PROVIDER=local` et
@@ -62,6 +67,8 @@ normal, après l’installation du frontend. Ce script réapplique les fichiers
 et le lecteur Vault si le conteneur web a été recréé. Il conserve les volumes et
 redémarre le web uniquement si le code ou le lecteur a changé.
 Le coffre par défaut est `https://vault.lideal.com`, avec vérification TLS.
+Le montage WSGI utilise le volume `/app/cache` pour le cache local des
+contours.
 
 Pour raccorder un autre lanceur loopback, exposez sa commande Podman sous
 forme de fonction et définissez `VAULT_TOKEN` ou `HERITAGE_VAULT_TOKEN_HELPER`

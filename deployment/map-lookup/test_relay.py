@@ -15,7 +15,7 @@ from urllib.request import Request
 
 import install_local_wsgi
 from local_wsgi import mount_lookup
-from relay import LookupRelay, NoRedirect, PUBLIC_INTERVAL, PUBLIC_URL, SURREAL_FRANCE_URL, create_app
+from relay import LOCAL_CACHE_TTL, LookupRelay, NoRedirect, PUBLIC_INTERVAL, PUBLIC_URL, SURREAL_FRANCE_URL, create_app
 
 
 EMPTY_RESULT = b'{"type":"FeatureCollection","features":[]}'
@@ -70,6 +70,34 @@ class LookupRelayTest(unittest.TestCase):
             self.assertEqual(upstream.get_header('User-agent'), 'Heritage test')
             for header in ('Authorization', 'Cookie', 'Referer'):
                 self.assertIsNone(upstream.get_header(header))
+
+    def test_local_cache_is_shared_across_relays_and_keeps_editions_separate(self):
+        first_url = 'http://127.0.0.1:18867/editions/first/lookup'
+        other_url = 'http://127.0.0.1:18867/editions/other/lookup'
+        first = LookupRelay(first_url, 'Heritage test', local_cache=self.cache)
+        with patch('relay.time.time', return_value=100), patch.object(first, 'fetch', return_value=EMPTY_RESULT) as fetch:
+            self.assertEqual(request(first), (200, EMPTY_RESULT))
+            fetch.assert_called_once_with('R84754')
+
+        second = LookupRelay(first_url, 'Heritage test', local_cache=self.cache)
+        with patch('relay.time.time', return_value=110), patch.object(second, 'fetch', return_value=EMPTY_RESULT) as fetch:
+            self.assertEqual(request(second), (200, EMPTY_RESULT))
+            fetch.assert_not_called()
+            with patch('relay.time.time', return_value=100 + LOCAL_CACHE_TTL):
+                self.assertEqual(request(second), (200, EMPTY_RESULT))
+                fetch.assert_called_once_with('R84754')
+
+        other = LookupRelay(other_url, 'Heritage test', local_cache=self.cache)
+        with patch('relay.time.time', return_value=100 + LOCAL_CACHE_TTL + 1), patch.object(other, 'fetch', return_value=EMPTY_RESULT) as fetch:
+            self.assertEqual(request(other), (200, EMPTY_RESULT))
+            fetch.assert_called_once_with('R84754')
+
+    def test_local_relay_can_serve_an_uncached_response_if_the_cache_is_unavailable(self):
+        app = LookupRelay('http://127.0.0.1:18867/lookup', 'Heritage test',
+                          local_cache=self.cache.parent / 'missing-directory/cache.sqlite3')
+        with patch.object(app, 'fetch', return_value=EMPTY_RESULT) as fetch:
+            self.assertEqual(request(app), (200, EMPTY_RESULT))
+            fetch.assert_called_once_with('R84754')
 
     def test_france_reader_authentication_is_added_only_to_the_fixed_https_route(self):
         env = {

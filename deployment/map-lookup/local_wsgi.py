@@ -13,6 +13,7 @@ def mount_lookup(app, reader_path):
         lookup = create_app({
             'HERITAGE_MAP_PROVIDER': 'local',
             'HERITAGE_MAP_LOCAL_URL': SURREAL_FRANCE_URL,
+            'HERITAGE_MAP_LOCAL_CACHE': '/app/cache/heritage-osm-lookup.sqlite3',
             'HERITAGE_MAP_SURREAL_USERNAME': reader['SURREAL_USER'],
             'HERITAGE_MAP_SURREAL_PASSWORD': reader['SURREAL_PASS'],
         })
