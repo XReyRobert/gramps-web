@@ -1,8 +1,10 @@
 import base64
 import io
+import json
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout
 from email.message import Message
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,6 +13,7 @@ from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.request import Request
 
+import install_local_wsgi
 from local_wsgi import mount_lookup
 from relay import LookupRelay, NoRedirect, PUBLIC_INTERVAL, PUBLIC_URL, SURREAL_FRANCE_URL, create_app
 
@@ -131,6 +134,32 @@ class LookupRelayTest(unittest.TestCase):
         mount_lookup(app, self.cache.with_name('missing-reader.json'))
         self.assertEqual(request(app.wsgi_app, path='/api/metadata/'), (200, b'/api/metadata/'))
         self.assertEqual(request(app.wsgi_app), (503, b''))
+
+    def test_local_installer_applies_cleanly_to_fresh_container_files(self):
+        root = self.cache.parent
+        config = root / 'config.js'
+        config.write_text('window.grampsjsConfig = {customSetting: true}\n')
+        entrypoint = root / 'wsgi.py'
+        entrypoint.write_text('app = create_app()\n')
+        overrides = Path(__file__).with_name('config.lideal.js').read_text()
+        (root / 'config.lideal.js').write_text(overrides)
+        vault_reply = {'data': {'data': {'SURREAL_USER': 'test', 'SURREAL_PASS': 'test-password'}}}
+
+        with patch.multiple(install_local_wsgi, ROOT=root, CONFIG=config), patch.object(
+            install_local_wsgi, 'find_spec', return_value=SimpleNamespace(origin=entrypoint)
+        ):
+            for expected in ('reload', 'ready'):
+                stdout = io.StringIO()
+                with patch('sys.stdin', io.StringIO(json.dumps(vault_reply))), redirect_stdout(stdout):
+                    install_local_wsgi.main()
+                self.assertEqual(stdout.getvalue().strip(), expected)
+
+        self.assertIn('customSetting: true', config.read_text())
+        self.assertEqual(config.read_text().count('mapOsmLookupUrl'), 1)
+        self.assertNotIn('test-password', config.read_text())
+        self.assertEqual(entrypoint.read_text().count('_mount_heritage_lookup(app'), 1)
+        self.assertEqual((root / 'reader.json').stat().st_mode & 0o777, 0o600)
+        self.assertEqual((root / 'wsgi.py.before-lookup').read_text(), 'app = create_app()\n')
 
     def test_public_requests_share_a_rate_limit_and_cache_survives_restart(self):
         app = self.public_app()

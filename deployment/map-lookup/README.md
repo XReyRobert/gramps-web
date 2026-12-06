@@ -51,6 +51,26 @@ application WSGI d’origine. Ce mode est réservé à une instance dont le port
 hôte écoute exclusivement sur `127.0.0.1`. Utilisez la connexion Podman de
 l’instance locale.
 
+Les lanceurs macOS `carte-travail.zsh` et `carte-test.zsh`, dans
+`~/Library/Application Support/Gramps Web Heritage Edition/launchers/`,
+appellent [le script d’activation](activate_local_lookup.sh) à chaque lancement
+normal, après l’installation du frontend. Ce script réapplique les fichiers
+et le lecteur Vault si le conteneur web a été recréé. Il conserve les volumes et
+redémarre le web uniquement si le code ou le lecteur a changé.
+Le coffre par défaut est `https://vault.lideal.com`, avec vérification TLS.
+
+Pour raccorder un autre lanceur loopback, exposez sa commande Podman sous
+forme de fonction et définissez `VAULT_TOKEN` ou `HERITAGE_VAULT_TOKEN_HELPER`
+pour que le script puisse lire le lecteur Vault. Le quatrième argument est le
+chemin du répertoire `deployment/map-lookup` dans votre copie du fork.
+
+```sh
+. "$checkout/deployment/map-lookup/activate_local_lookup.sh"
+activate_local_lookup heritage_podman "$container" "$origin" "$checkout/deployment/map-lookup"
+```
+
+### Installation manuelle sur un conteneur loopback
+
 Copiez `relay.py`, `local_wsgi.py`, `config.lideal.js` et
 `install_local_wsgi.py` dans le répertoire `/app/map-lookup` du conteneur web,
 accessible uniquement au propriétaire du processus. Avec le coffre Vault déjà

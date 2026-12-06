@@ -56,3 +56,26 @@ la chaîne d’affichage jusqu’à Chrome. Les tests du relais vérifient la
 concurrence et le cache avec un fournisseur simulé. Le proxy frontal de recette
 est local. Les commandes de service sont détaillées dans le
 [guide de déploiement](README.md).
+
+## SurrealDB France en production
+
+Après activation de l’index national le 6 décembre 2026, Chrome a chargé le
+frontend de `2de37c81` sur [l’instance TEST](http://127.0.0.1:5073/map). On a
+rechargé la page avec le cache navigateur désactivé et saisi Crest. Aucune
+requête `/lookup` avant la sélection. Après le clic, une seule requête
+`R84754` en HTTP 200. Le relais utilise l’URL par défaut
+`https://surrealdb.lideal.com/api/geography/france/lookup`, sans édition
+dans l’URL. Le polygone réel de la relation 84754 apparaît au zoom 12,7 dans
+la couche `place-areas-fill`. L’arbre synthétique et Crest ont zéro média,
+et l’événement de `Moulin-test` s’affiche dans la zone sans épingle précise.
+
+[Capture de la recette France](preuves/carte-crest-france-production.jpg)
+
+Sur [l’instance de travail](http://127.0.0.1:5072/map), le contrôle en lecture
+seule de `/lookup` a renvoyé HTTP 200 et le polygone de la relation 84754.
+Le frontend et le `config.js` servis ont été contrôlés sur les deux ports.
+Les lanceurs permanents ont été rejoués sur les conteneurs en place avec le
+coffre Vault en HTTPS. Les volumes, l’identité et les décomptes de l’arbre de
+travail ont été vérifiés à l’identique. Le test de l’installateur couvre la
+réapplication à partir de fichiers de conteneur neufs, sans recréation de
+l’arbre.
