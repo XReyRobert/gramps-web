@@ -19,6 +19,8 @@ artifacts:
     path: src/components/GrampsjsMapPlacesLayer.js
   - type: file
     path: deployment/map-lookup/relay.py
+  - type: file
+    path: deployment/gedcom-import/heritage_places.py
 ---
 
 # Afficher les lieux et événements filtrés dans Carte
@@ -94,3 +96,6 @@ Avec le référentiel local et `mapOsmLookupOnSelection: true`,
 une personne. Ce réglage est réservé aux fournisseurs locaux.
 
 [Déployer le relais `/lookup`](../../deployment/map-lookup/README.md)
+
+
+Une limite communale fournie par le GEDCOM 7 se rattache à la fiche Gramps de la commune désignée par sa chaîne de juridictions. L’import conserve une identité OSM explicite même lorsque la fiche existe déjà comme parent. Un rattachement territorial GEO/1 peut enrichir l’ancêtre nommé une fois, attesté comme commune par FORM et par une décision citée. Le contrôle porte sur les lieux du nouvel import, dans la transaction d’écriture ordinaire. Les références contradictoires sont signalées ; les événements du lieu enfant continuent à pointer vers cet enfant.
