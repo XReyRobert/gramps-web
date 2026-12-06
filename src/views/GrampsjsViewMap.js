@@ -413,6 +413,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
           .places="${this._placeMarkers(groups)}"
           .areas="${areas}"
           .highlightedHandles="${this._highlightedHandles}"
+          .attribution="${this._('OpenStreetMap contributors')}"
         ></grampsjs-map-places-layer
       ></grampsjs-map>
       ${this._wikidataVisible && this._zoom < WIKIDATA_MIN_ZOOM

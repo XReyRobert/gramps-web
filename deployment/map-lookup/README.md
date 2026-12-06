@@ -27,6 +27,51 @@ window.grampsjsConfig = {
 Sur le référentiel local, `mapOsmLookupOnSelection: false` permet aussi le
 préchargement des géométries pour les lieux des événements affichés.
 
+### SurrealDB `geography/france`
+
+Utilisez `HERITAGE_MAP_PROVIDER=local` et
+`HERITAGE_MAP_LOCAL_URL=https://surrealdb.lideal.com/api/geography/france/lookup`.
+Le lanceur doit injecter `HERITAGE_MAP_SURREAL_USERNAME` et
+`HERITAGE_MAP_SURREAL_PASSWORD` dans l’environnement du relais. Sur le homelab,
+ils sont issus de `SURREAL_USER` et `SURREAL_PASS` dans le coffre Vault KV v2
+`secret/services/surrealdb/geography/france/heritage-map`. Donnez au seul job du
+relais le droit de lecture sur ce secret.
+
+Le relais envoie l’authentification Basic et les en-têtes `Surreal-Auth-NS:
+geography` et `Surreal-Auth-DB: france` uniquement vers cette URL HTTPS exacte.
+Les redirections amont sont désactivées. Côté navigateur, `config.js` conserve
+les deux réglages de l’exemple local et aucune valeur d’authentification.
+[Authentification HTTP SurrealDB](https://surrealdb.com/docs/reference/protocols/http-protocol#authentication)
+
+### Instance Heritage existante sur loopback
+
+Le [montage WSGI](local_wsgi.py) permet d’ajouter `/lookup` au conteneur web
+Heritage déjà en service. Les routes de Gramps continuent de passer par son
+application WSGI d’origine. Ce mode est réservé à une instance dont le port
+hôte écoute exclusivement sur `127.0.0.1`. Utilisez la connexion Podman de
+l’instance locale.
+
+Copiez `relay.py`, `local_wsgi.py`, `config.lideal.js` et
+`install_local_wsgi.py` dans le répertoire `/app/map-lookup` du conteneur web,
+accessible uniquement au propriétaire du processus. Avec le coffre Vault déjà
+configuré dans votre session réseau, transmettez directement le secret de
+lecture au script, puis redémarrez uniquement le conteneur web.
+
+```sh
+vault kv get -mount=secret -format=json services/surrealdb/geography/france/heritage-map \
+  | podman exec -i "$HERITAGE_WEB_CONTAINER" python3 /app/map-lookup/install_local_wsgi.py
+podman restart "$HERITAGE_WEB_CONTAINER"
+```
+
+Le script applique les options de recherche à la suite du `config.js` existant.
+Le conteneur conserve la configuration privée du lecteur en mode `0600` dans
+sa couche locale, hors du dossier servi et des volumes d’arbre. Pour rafraîchir
+le lecteur, réexécutez la même commande. Pour revenir en arrière, restaurez
+`wsgi.py.before-lookup` et `config.js.before-lookup` depuis `/app/map-lookup`
+aux chemins d’origine, puis redémarrez le web.
+
+### Instance publique de Nominatim
+
 Le **Nominatim public** convient à un usage modéré déclenché par la sélection
 explicite d’un lieu. Il faut identifier le déploiement, conserver l’attribution
 OpenStreetMap et faire passer tous les utilisateurs de l’application par un

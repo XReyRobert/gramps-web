@@ -1,5 +1,6 @@
 """Same-origin WSGI endpoint for Heritage's single-object OSM lookups."""
 
+import base64
 import json
 import os
 import re
@@ -15,6 +16,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 
 PUBLIC_URL = 'https://nominatim.openstreetmap.org/lookup'
+SURREAL_FRANCE_URL = 'https://surrealdb.lideal.com/api/geography/france/lookup'
 LOOKUP_OPTIONS = {'format': 'geojson', 'polygon_geojson': '1', 'addressdetails': '0'}
 OSM_ID = re.compile(r'[NWR][1-9][0-9]{0,18}')
 MAX_BYTES = 16 * 1024 * 1024
@@ -28,10 +30,11 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 class LookupRelay:
-    def __init__(self, endpoint, user_agent, *, public_cache=None):
+    def __init__(self, endpoint, user_agent, *, public_cache=None, upstream_headers=None):
         self.endpoint = endpoint
         self.user_agent = user_agent
         self.public_cache = public_cache
+        self.upstream_headers = upstream_headers or {}
         self.opener = build_opener(ProxyHandler({}), NoRedirect())
         self.lock = Lock()
         self.next_request = time.monotonic() + PUBLIC_INTERVAL
@@ -110,6 +113,7 @@ class LookupRelay:
             'User-Agent': self.user_agent,
             'Accept': 'application/geo+json, application/json',
             'Accept-Encoding': 'identity',
+            **self.upstream_headers,
         })
         with self.opener.open(request, timeout=15) as upstream:
             body = upstream.read(MAX_BYTES + 1)
@@ -155,17 +159,18 @@ def retry_delay(headers):
     return max(60, seconds)
 
 
-def create_app():
-    provider = os.environ.get('HERITAGE_MAP_PROVIDER', 'local')
+def create_app(settings=None):
+    settings = os.environ if settings is None else settings
+    provider = settings.get('HERITAGE_MAP_PROVIDER', 'local')
     if provider == 'public':
-        user_agent = os.environ.get('HERITAGE_MAP_USER_AGENT', '').strip()
-        cache = os.environ.get('HERITAGE_MAP_CACHE')
+        user_agent = settings.get('HERITAGE_MAP_USER_AGENT', '').strip()
+        cache = settings.get('HERITAGE_MAP_CACHE')
         if not (user_agent and user_agent.isascii() and user_agent.isprintable() and cache):
             raise ValueError('Public mode requires an identifying User-Agent and a cache file')
         return LookupRelay(PUBLIC_URL, user_agent, public_cache=cache)
     if provider != 'local':
         raise ValueError('HERITAGE_MAP_PROVIDER must be local or public')
-    endpoint = os.environ['HERITAGE_MAP_LOCAL_URL']
+    endpoint = settings['HERITAGE_MAP_LOCAL_URL']
     url = urlsplit(endpoint)
     if (
         url.scheme not in ('http', 'https')
@@ -177,4 +182,17 @@ def create_app():
         or url.hostname.rstrip('.') == urlsplit(PUBLIC_URL).hostname
     ):
         raise ValueError('Configure the private lookup relay URL without credentials or query parameters')
+    username = settings.get('HERITAGE_MAP_SURREAL_USERNAME', '')
+    password = settings.get('HERITAGE_MAP_SURREAL_PASSWORD', '')
+    if endpoint == SURREAL_FRANCE_URL:
+        if not username.strip() or ':' in username or not password:
+            raise ValueError('The SurrealDB France endpoint requires its dedicated reader credentials')
+        basic_token = base64.b64encode(f'{username}:{password}'.encode()).decode('ascii')
+        return LookupRelay(endpoint, 'Gramps-Web-Heritage-Edition', upstream_headers={
+            'Authorization': f'Basic {basic_token}',
+            'Surreal-Auth-NS': 'geography',
+            'Surreal-Auth-DB': 'france',
+        })
+    if username or password:
+        raise ValueError('SurrealDB reader credentials require the fixed HTTPS France endpoint')
     return LookupRelay(endpoint, 'Gramps-Web-Heritage-Edition')

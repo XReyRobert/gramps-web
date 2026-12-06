@@ -16,6 +16,7 @@ class GrampsjsMapPlacesLayer extends LitElement {
       places: {type: Array},
       areas: {type: Array},
       highlightedHandles: {type: Array},
+      attribution: {type: String},
     }
   }
 
@@ -24,6 +25,7 @@ class GrampsjsMapPlacesLayer extends LitElement {
     this.places = []
     this.areas = []
     this.highlightedHandles = []
+    this.attribution = 'OpenStreetMap'
     this._map = null
     this._handlersAdded = false
     this._popup = null
@@ -34,13 +36,15 @@ class GrampsjsMapPlacesLayer extends LitElement {
   }
 
   get _sources() {
+    const attribution = document.createElement('a')
+    attribution.href = 'https://www.openstreetmap.org/copyright'
+    attribution.textContent = this.attribution
     return {
       'place-areas': {type: 'geojson', data: this._buildAreas()},
       places: {
         type: 'geojson',
         data: this._buildGeoJSON(),
-        attribution:
-          '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+        attribution: `© ${attribution.outerHTML}`,
         cluster: true,
         clusterMaxZoom: 8,
         clusterRadius: 40,
@@ -192,6 +196,10 @@ class GrampsjsMapPlacesLayer extends LitElement {
   }
 
   updated(changed) {
+    if (changed.has('attribution') && this._map?.isStyleLoaded()) {
+      this.addToMap(this._map)
+      return
+    }
     if (
       !this._map ||
       !['places', 'areas', 'highlightedHandles'].some(key => changed.has(key))

@@ -35,6 +35,10 @@ le fournisseur et, pour le référentiel PBF, l’édition de la source. Un GeoJ
 surfacique joint à la fiche sert aussi à afficher un lieu. L’affichage
 conserve l’attribution des données OSM.
 
+Le navigateur appelle le relais `/lookup` sur l’origine Heritage. Pour le
+référentiel SurrealDB `geography/france`, seul le relais présente le compte
+lecteur à l’URL HTTPS configurée et envoie les en-têtes de portée du compte.
+
 Un événement à un lieu dépourvu de géométrie peut être compté dans une zone
 parente connue. La fiche de la zone indique la nature du repère et liste les
 événements correspondant au filtre en conservant leurs lieux d’origine.

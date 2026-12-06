@@ -31,6 +31,8 @@ artifacts:
   zone avec leur lieu d’origine et aucun point précis ne leur est attribué.
 - Les GeoJSON disponibles dans les médias constituent une voie de lecture
   indépendante du service OSM configuré.
+- En mode SurrealDB France, les identifiants du lecteur et ses en-têtes de
+  portée restent côté serveur, réservés à l’URL HTTPS exacte de l’amont.
 
 ## Vérification
 

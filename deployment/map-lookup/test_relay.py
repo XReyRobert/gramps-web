@@ -1,3 +1,4 @@
+import base64
 import io
 import time
 import unittest
@@ -5,10 +6,13 @@ from concurrent.futures import ThreadPoolExecutor
 from email.message import Message
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
+from urllib.request import Request
 
-from relay import LookupRelay, PUBLIC_INTERVAL, PUBLIC_URL
+from local_wsgi import mount_lookup
+from relay import LookupRelay, NoRedirect, PUBLIC_INTERVAL, PUBLIC_URL, SURREAL_FRANCE_URL, create_app
 
 
 EMPTY_RESULT = b'{"type":"FeatureCollection","features":[]}'
@@ -63,6 +67,70 @@ class LookupRelayTest(unittest.TestCase):
             self.assertEqual(upstream.get_header('User-agent'), 'Heritage test')
             for header in ('Authorization', 'Cookie', 'Referer'):
                 self.assertIsNone(upstream.get_header(header))
+
+    def test_france_reader_authentication_is_added_only_to_the_fixed_https_route(self):
+        env = {
+            'HERITAGE_MAP_PROVIDER': 'local',
+            'HERITAGE_MAP_LOCAL_URL': SURREAL_FRANCE_URL,
+            'HERITAGE_MAP_SURREAL_USERNAME': 'test-reader',
+            'HERITAGE_MAP_SURREAL_PASSWORD': 'test:password',
+        }
+        with patch.dict('os.environ', env, clear=True):
+            app = create_app()
+        with patch.object(app.opener, 'open', return_value=io.BytesIO(EMPTY_RESULT)) as fetch:
+            self.assertEqual(request(app), (200, EMPTY_RESULT))
+            upstream = fetch.call_args.args[0]
+            self.assertEqual(upstream.full_url, f'{SURREAL_FRANCE_URL}?osm_ids=R84754&{OPTIONS}')
+            scheme, token = upstream.get_header('Authorization').split()
+            self.assertEqual(scheme, 'Basic')
+            self.assertEqual(base64.b64decode(token), b'test-reader:test:password')
+            self.assertEqual(upstream.get_header('Surreal-auth-ns'), 'geography')
+            self.assertEqual(upstream.get_header('Surreal-auth-db'), 'france')
+            self.assertIsNone(upstream.get_header('Cookie'))
+        with patch.dict('os.environ', {**env, 'HERITAGE_MAP_SURREAL_PASSWORD': ''}, clear=True):
+            with self.assertRaises(ValueError):
+                create_app()
+        for endpoint in (
+            'http://surrealdb.lideal.com/api/geography/france/lookup',
+            'https://surrealdb.lideal.com/api/geography/other/lookup',
+            'https://surrealdb.lideal.com.example.com/api/geography/france/lookup',
+        ):
+            with self.subTest(endpoint=endpoint):
+                with patch.dict('os.environ', {**env, 'HERITAGE_MAP_LOCAL_URL': endpoint}, clear=True):
+                    with self.assertRaises(ValueError):
+                        create_app()
+        redirect = NoRedirect().redirect_request(
+            Request(SURREAL_FRANCE_URL), None, 302, 'Found', {}, 'https://example.com/lookup',
+        )
+        self.assertIsNone(redirect)
+
+    def test_public_provider_ignores_surrealdb_credentials_in_the_environment(self):
+        env = {
+            'HERITAGE_MAP_PROVIDER': 'public',
+            'HERITAGE_MAP_USER_AGENT': 'Heritage test',
+            'HERITAGE_MAP_CACHE': str(self.cache),
+            'HERITAGE_MAP_SURREAL_USERNAME': 'test-reader',
+            'HERITAGE_MAP_SURREAL_PASSWORD': 'test-password',
+        }
+        with patch.dict('os.environ', env, clear=True):
+            app = create_app()
+        app.next_request = time.monotonic()
+        with patch.object(app.opener, 'open', return_value=io.BytesIO(EMPTY_RESULT)) as fetch:
+            self.assertEqual(request(app), (200, EMPTY_RESULT))
+            upstream = fetch.call_args.args[0]
+            self.assertTrue(upstream.full_url.startswith(f'{PUBLIC_URL}?'))
+            for header in ('Authorization', 'Surreal-auth-ns', 'Surreal-auth-db'):
+                self.assertIsNone(upstream.get_header(header))
+
+    def test_local_mount_keeps_gramps_routes_available_when_reader_is_missing(self):
+        def gramps(environ, start_response):
+            start_response('200 OK', [])
+            return [environ['PATH_INFO'].encode()]
+
+        app = SimpleNamespace(wsgi_app=gramps, logger=Mock())
+        mount_lookup(app, self.cache.with_name('missing-reader.json'))
+        self.assertEqual(request(app.wsgi_app, path='/api/metadata/'), (200, b'/api/metadata/'))
+        self.assertEqual(request(app.wsgi_app), (503, b''))
 
     def test_public_requests_share_a_rate_limit_and_cache_survives_restart(self):
         app = self.public_app()
