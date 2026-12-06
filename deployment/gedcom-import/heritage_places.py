@@ -64,6 +64,7 @@ class HeritagePlaceCache(dict):
         super().__init__()
         self.references = defaultdict(set)
         self.bare_mentions = set()
+        self.direct_places = set()
 
     def observe(self, structure, names, forms):
         handles = []
@@ -77,6 +78,7 @@ class HeritagePlaceCache(dict):
             if child.tag == const.EXID:
                 if url := explicit_osm(child):
                     self.references[handles[0]].add(url)
+                    self.direct_places.add(handles[0])
                     direct = True
             elif child.tag == const.NOTE:
                 for line in (child.text or "").splitlines():
@@ -95,7 +97,8 @@ class HeritagePlaceCache(dict):
                 continue
             candidates = self.references[place.handle]
             existing = place.get_url_list()
-            if len(candidates) > 1 or place.handle in self.bare_mentions:
+            indirect_only = place.handle in self.bare_mentions and place.handle not in self.direct_places
+            if len(candidates) > 1 or indirect_only:
                 # Earlier PLAC may already have supplied one of the disputed EXIDs.
                 # Preserve other link types and report all disputed targets.
                 place.set_url_list([u for u in existing if not (

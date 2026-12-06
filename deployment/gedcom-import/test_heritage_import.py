@@ -90,6 +90,15 @@ class PlaceImportTest(unittest.TestCase):
             self.assertIn(("Ville",), events)
             self.assertTrue(any("Unqualified place" in msg for msg in report))
 
+    def test_explicit_identity_on_a_shared_one_component_place(self):
+        bare = event("Ville", "City")
+        identified = event("Ville", "City", direct="123")
+        for sequence in ([bare, identified], [identified, bare]):
+            places, events, report = run_import(sequence)
+            self.assertEqual(places["Ville",], [URL])
+            self.assertEqual(events.count(("Ville",)), 2)
+            self.assertFalse(any("Unqualified place" in msg for msg in report))
+
     def test_preserve_other_urls(self):
         other = "https://example.org/place/42"
         source = event("Ville, Est", "City, County") + f"3 EXID {other}\n4 TYPE https://example.org/place\n"
