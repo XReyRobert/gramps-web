@@ -20,7 +20,9 @@ import {
 import {GrampsjsTableBase} from './GrampsjsTableBase.js'
 import {userRoles} from './GrampsjsFormUser.js'
 import {fireEvent} from '../util.js'
+import {personName} from '../personName.js'
 import {mergeTargets} from '../userMerge.js'
+import {canLinkInTree} from '../userPersonLink.js'
 
 import './GrampsjsTooltip.js'
 import './GrampsjsIcon.js'
@@ -81,7 +83,11 @@ export class GrampsjsUsers extends GrampsjsTableBase {
       dialogContent: {type: String},
       ismulti: {type: Boolean},
       canmerge: {type: Boolean},
+      canwelcome: {type: Boolean},
       ownName: {type: String},
+      personlink: {type: Boolean},
+      ownTree: {type: String},
+      people: {type: Object},
       _downloadUrl: {type: String},
       _userData: {type: Array},
       _filterText: {type: String},
@@ -94,7 +100,11 @@ export class GrampsjsUsers extends GrampsjsTableBase {
     this.dialogContent = ''
     this.ismulti = false
     this.canmerge = false
+    this.canwelcome = false
     this.ownName = ''
+    this.personlink = false
+    this.ownTree = ''
+    this.people = {}
     this._mergeTarget = ''
     this._downloadUrl = ''
     this._userData = []
@@ -131,6 +141,7 @@ export class GrampsjsUsers extends GrampsjsTableBase {
             <th>${this._('E-mail')}</th>
             <th>${this._('Role')}</th>
             <th>${this._('Account Source')}</th>
+            ${this.personlink ? html`<th>${this._('Person')}</th>` : ''}
             <th></th>
           </tr>
         </thead>
@@ -142,6 +153,9 @@ export class GrampsjsUsers extends GrampsjsTableBase {
               <td>${obj.email}</td>
               <td>${this._(userRoles[obj.role])}</td>
               <td>${obj.account_source || this._('Password')}</td>
+              ${this.personlink
+                ? html`<td>${this._renderPerson(obj)}</td>`
+                : ''}
               <td>
                 <md-icon-button
                   class="edit"
@@ -182,6 +196,20 @@ export class GrampsjsUsers extends GrampsjsTableBase {
       </table>
       ${this.dialogContent}
     `
+  }
+
+  _canLinkPerson(user) {
+    return this.personlink && canLinkInTree(user, this.ownTree, this.ismulti)
+  }
+
+  _renderPerson(user) {
+    const person = this._canLinkPerson(user)
+      ? this.people[user.person_handle]
+      : null
+    if (!person) {
+      return ''
+    }
+    return html`<a href="/person/${person.gramps_id}">${personName(person)}</a>`
   }
 
   _renderFilterBar() {
@@ -423,6 +451,7 @@ export class GrampsjsUsers extends GrampsjsTableBase {
             .data="${user}"
             .appState="${this.appState}"
             ?ismulti="${this.ismulti}"
+            ?personLink="${this._canLinkPerson(user)}"
           ></grampsjs-form-user>
         </div>
         <div slot="actions">
@@ -433,6 +462,16 @@ export class GrampsjsUsers extends GrampsjsTableBase {
                   @click="${() => this._handleMergeClick(username)}"
                 >
                   ${this._('Merge into…')}
+                </md-text-button>
+              `
+            : ''}
+          ${this._canWelcome(user)
+            ? html`
+                <md-text-button
+                  class="welcome"
+                  @click="${() => this._handleWelcomeClick(username)}"
+                >
+                  ${this._('Send welcome e-mail')}
                 </md-text-button>
               `
             : ''}
@@ -449,6 +488,21 @@ export class GrampsjsUsers extends GrampsjsTableBase {
         </div>
       </md-dialog>
     `
+  }
+
+  // A new link, e.g. after the first one expired. The API refuses users
+  // with a higher role than the own one.
+  _canWelcome(user) {
+    if (!this.canwelcome || !user?.email || user.name === this.ownName) {
+      return false
+    }
+    const ownUser = this.data.find(el => el.name === this.ownName)
+    return !ownUser || user.role <= ownUser.role
+  }
+
+  _handleWelcomeClick(username) {
+    fireEvent(this, 'user:welcome', username)
+    this.dialogContent = ''
   }
 
   // Not for the own user, whom the API refuses to merge away.
@@ -576,6 +630,7 @@ export class GrampsjsUsers extends GrampsjsTableBase {
             newUser
             .appState="${this.appState}"
             ?ismulti="${this.ismulti}"
+            ?canwelcome="${this.canwelcome}"
           ></grampsjs-form-user>
         </div>
         <div slot="actions">
@@ -600,7 +655,22 @@ export class GrampsjsUsers extends GrampsjsTableBase {
       const existingUser = this.data
         .map(user => user.name)
         .includes(form.data.name)
-      fireEvent(this, existingUser ? 'user:updated' : 'user:added', form.data)
+      // the API would create the user, but nobody could sign in as them
+      if (
+        !existingUser &&
+        form.welcome &&
+        (!form.data.email || !form.isEmailValid())
+      ) {
+        fireEvent(this, 'grampsjs:error', {
+          message: this._('Invalid E-mail address'),
+        })
+        return
+      }
+      fireEvent(
+        this,
+        existingUser ? 'user:updated' : 'user:added',
+        existingUser ? form.data : {...form.data, welcome: form.welcome}
+      )
       this.dialogContent = ''
     }
   }

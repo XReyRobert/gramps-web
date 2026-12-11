@@ -2,12 +2,13 @@
 // Each function takes appState and the clicked person's full data object
 // (including person.extended from the tree fetch).
 
-import {personTitleFromProfile, toWritableObject} from '../util.js'
+import {personProfileName} from '../personName.js'
+import {toWritableObject} from '../util.js'
 
 export function familyLinkContext(label, grampsId, profile) {
   const names = [profile?.father, profile?.mother]
     .filter(person => person?.name_given || person?.name_surname)
-    .map(person => personTitleFromProfile(person))
+    .map(person => personProfileName(person))
     .join(' & ')
   const family = grampsId ? `${label} ${grampsId}` : label
   return names ? `${family} · ${names}` : family

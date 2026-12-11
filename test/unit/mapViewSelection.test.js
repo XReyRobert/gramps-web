@@ -374,6 +374,25 @@ describe('map view: place map files', () => {
 })
 
 describe('map view: persons', () => {
+  it('identifies search homonyms by their Gramps IDs when life details are absent', () => {
+    const search = document.createElement('grampsjs-map-searchbox')
+    search.appState = {i18n: {strings: {}}, settings: {}}
+    const results = ['I0001', 'I0002'].map(grampsId =>
+      search._listItemMeta({
+        object_type: 'person',
+        object: {...PERSON, gramps_id: grampsId},
+      })
+    )
+    expect(results.map(({label}) => label)).toEqual([
+      'Anna Muster',
+      'Anna Muster',
+    ])
+    expect(results.map(({supportingText}) => supportingText)).toEqual([
+      'I0001',
+      'I0002',
+    ])
+  })
+
   function withFamilyEvents(person, ...handles) {
     return {
       ...person,

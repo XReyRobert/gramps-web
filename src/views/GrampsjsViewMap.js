@@ -28,9 +28,9 @@ import {
   fireEvent,
   getGregorianYears,
   personAndFamilyEventHandles,
-  personProfileDisplayName,
   prefixSearchQuery,
 } from '../util.js'
+import {personProfileName} from '../personName.js'
 import {GrampsjsStaleDataMixin} from '../mixins/GrampsjsStaleDataMixin.js'
 import {
   queryNominatim,
@@ -301,7 +301,8 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     const label = PERSON_FILTER_LABELS[filter?.mode]
     if (!label) return ''
     const name =
-      personProfileDisplayName(filter.person.profile) || filter.person.gramps_id
+      personProfileName(filter.person.profile, {unnamed: ''}) ||
+      filter.person.gramps_id
     return `${this._(label)} · ${name}`
   }
 
@@ -522,7 +523,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     return html`
       <grampsjs-person-box
         handle="${data ? person.handle : ''}"
-        name="${personProfileDisplayName(person.profile)}"
+        name="${personProfileName(person.profile, {unnamed: ''})}"
         .personData="${data}"
         .familyEvents="${familyEvents ?? EMPTY_ARRAY}"
         .appState="${this.appState}"
@@ -679,7 +680,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   _handlePersonSelected(person) {
     this._activeSearchQuery = ''
-    this._valueSearch = personProfileDisplayName(person.profile)
+    this._valueSearch = personProfileName(person.profile, {unnamed: ''})
     this._select({type: 'person', person, data: null})
     this._searchbox?.showDetails()
     this._loadPersonFilter(person, 'self', {fit: true})

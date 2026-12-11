@@ -34,6 +34,7 @@ import {
 
 import {appStateUpdatePermissions, getInitialAppState} from './appState.js'
 import {HistoryPoller, historyNotifications} from './historyPoller.js'
+import {linkedPersonGrampsId, supportsPersonLink} from './userPersonLink.js'
 import {
   LOADING_STATE_INITIAL,
   LOADING_STATE_UNAUTHORIZED,
@@ -72,6 +73,14 @@ import '@material/web/dialog/dialog.js'
 import {sharedStyles} from './SharedStyles.js'
 import {applyScheme, DEFAULT_PRIMARY, DEFAULT_SECONDARY} from './theme.js'
 import {handleOIDCCallback, handleOIDCComplete} from './oidc.js'
+import {
+  getTriedPlugins,
+  isStillAllowed,
+  loadDevPlugin,
+  loadTreePlugins,
+  pluginCodeMayRun,
+} from './plugins/loader.js'
+import {CONSENT_STORAGE_KEY, getConsent} from './plugins/install.js'
 
 const MINIMUM_API_VERSION = '3.17.0'
 
@@ -90,7 +99,6 @@ export class GrampsJs extends LitElement {
       _showShortcuts: {type: Boolean},
       _shortcutPressed: {type: String},
       _firstRunToken: {type: String},
-      _loadingStrings: {type: Boolean},
       _drawerOpen: {type: Boolean},
     }
   }
@@ -109,6 +117,8 @@ export class GrampsJs extends LitElement {
     this._homePersonMissing = false
     this._homePersonFetchingId = null
     this._homePersonLoadedId = null
+    // the tree for which the home person was looked up from the user's link
+    this._linkedHomePersonTree = null
     this._historyPoller = new HistoryPoller(
       (endpoint, options) => this.appState.apiGet(endpoint, options),
       () => this.appState.auth.claims.sub
@@ -117,6 +127,8 @@ export class GrampsJs extends LitElement {
     this._shortcutPressed = ''
     this._firstRunToken = ''
     this._loadingStrings = false
+    this._stringsRequestedLang = null
+    this._stringsFailed = false
     this._searchIndexBuilding = false
     this._drawerOpen = false
     this._metadataConfirmed = false
@@ -552,14 +564,6 @@ export class GrampsJs extends LitElement {
         path: {page: 'settings', pageId: 'user', pageId2: ''},
       })
     }
-    if (
-      this.appState.settings.lang &&
-      !this._backendStringsLoaded() &&
-      !this._loadingStrings &&
-      'gramps_webapi' in (this.appState.dbInfo ?? {})
-    ) {
-      this._loadStrings(grampsStrings, this.appState.settings.lang)
-    }
     const drawerMode = this._drawerMode
     return html`
       <div
@@ -810,6 +814,7 @@ export class GrampsJs extends LitElement {
           this._setReady()
         }
         this._loadHomePersonInfo()
+        this._setHomePersonFromLink()
       }
     })
   }
@@ -915,6 +920,25 @@ export class GrampsJs extends LitElement {
       })
   }
 
+  // Without a home person on this device, the person the user is linked to
+  // becomes the home person. Looked up once per tree and session.
+  async _setHomePersonFromLink() {
+    const tree = getTreeId()
+    if (
+      getSettings().homePerson ||
+      this._linkedHomePersonTree === tree ||
+      !supportsPersonLink(this.appState.dbInfo)
+    ) {
+      return
+    }
+    this._linkedHomePersonTree = tree
+    const grampsId = await linkedPersonGrampsId(this.appState)
+    // the home person may have been set, or the tree changed, meanwhile
+    if (grampsId && getTreeId() === tree && !getSettings().homePerson) {
+      this.appState.updateSettings({homePerson: grampsId}, true)
+    }
+  }
+
   _setReady() {
     this._metadataConfirmed = true
     this.loadingState = LOADING_STATE_READY
@@ -934,10 +958,50 @@ export class GrampsJs extends LitElement {
     })
   }
 
+  // Runs once per page load, after the tree config is loaded; a plugin's
+  // elements cannot be defined twice
+  async _loadPlugins() {
+    if (this._pluginsLoading) {
+      return
+    }
+    this._pluginsLoading = true
+    const results = [
+      await loadDevPlugin(),
+      ...(await loadTreePlugins({
+        treeConfig: getTreeConfig(),
+        permissions: this.appState.permissions,
+        consent: getConsent(getTreeId(), this.appState.auth.claims.sub),
+      })),
+    ]
+    this._pluginsSettled = true
+    results
+      .filter(result => result?.error)
+      .forEach(result => this._showError(`Plugin: ${result.error.message}`))
+  }
+
+  // Whether plugin code may run in this page, which only a page load ends
+  get _pluginCodeMayRun() {
+    return (
+      (!!this._pluginsLoading && !this._pluginsSettled) || pluginCodeMayRun()
+    )
+  }
+
+  // Whether this page runs a plugin that another tab has since removed,
+  // changed or withdrawn consent from
+  _pluginsOutdated() {
+    const consent = getConsent(getTreeId(), this.appState.auth.claims?.sub)
+    return getTriedPlugins().some(
+      entry => !isStillAllowed(entry, getTreeConfig(), consent)
+    )
+  }
+
   _loadTreeConfig() {
     this.appState.apiGet('/api/trees/-/config').then(data => {
       if ('data' in data) {
         this.appState.cacheTreeConfig(data.data)
+        // only from the server's config, so a removed plugin cannot start
+        // from a config this browser cached earlier
+        this._loadPlugins()
       }
     })
   }
@@ -1087,8 +1151,10 @@ export class GrampsJs extends LitElement {
     this._showShortcuts = true
   }
 
-  // eslint-disable-next-line class-methods-use-this
   _handleOnline() {
+    if (this._stringsFailed) {
+      this._stringsRequestedLang = null
+    }
     this._handleRefresh()
   }
 
@@ -1106,15 +1172,15 @@ export class GrampsJs extends LitElement {
       changed.has('appState') &&
       this.loadingState > LOADING_STATE_UNAUTHORIZED_NOCONNECTION
     ) {
-      if (
-        this.appState.settings.lang &&
-        this.appState.settings.lang !== this.appState.i18n.lang &&
-        'gramps_webapi' in (this.appState.dbInfo ?? {})
-      ) {
+      const pathChanged = changed.get('appState')?.path !== this.appState.path
+      if (this._stringsFailed && pathChanged) {
+        this._stringsRequestedLang = null
+      }
+      if (this._shouldLoadStrings()) {
         this._loadStrings(grampsStrings, this.appState.settings.lang)
       }
       // Re-run on any path change (covers _loadPage() and internal redirects)
-      if (changed.get('appState')?.path !== this.appState.path) {
+      if (pathChanged) {
         this._updateTitle()
       }
       // Re-run whenever strings are replaced (frontend + backend load separately)
@@ -1138,14 +1204,23 @@ export class GrampsJs extends LitElement {
     if (root.dir !== dir) root.dir = dir
   }
 
-  _backendStringsLoaded() {
-    // to find out if we have already fetched the translations
-    // from the backend, we just check for the first string
-    return Boolean(grampsStrings[0] in this.appState.i18n.strings)
+  // The backend's translations are requested once per language and page.
+  // A failed request is tried again on the next page change in the app or
+  // when the browser is back online.
+  _shouldLoadStrings() {
+    const {lang} = this.appState.settings
+    return (
+      !!lang &&
+      !this._loadingStrings &&
+      lang !== this._stringsRequestedLang &&
+      'gramps_webapi' in (this.appState.dbInfo ?? {})
+    )
   }
 
   async _loadStrings(strings, lang) {
     this._loadingStrings = true
+    this._stringsRequestedLang = lang
+    this._stringsFailed = false
     const apiVersion = this.appState.dbInfo?.gramps_webapi?.version
     const versionParam = apiVersion
       ? `?v=${encodeURIComponent(apiVersion)}`
@@ -1169,7 +1244,12 @@ export class GrampsJs extends LitElement {
     }
     this._loadingStrings = false
     if ('error' in data) {
+      this._stringsFailed = true
       this._showError(data.error)
+    }
+    // the language may have changed while loading
+    if (this._shouldLoadStrings()) {
+      this._loadStrings(grampsStrings, this.appState.settings.lang)
     }
   }
 
@@ -1193,6 +1273,11 @@ export class GrampsJs extends LitElement {
     }
     this.appState.auth.unpinTree()
     clearMediaCaches()
+    // A plugin's code keeps running until the page loads again, so the next
+    // sign-in starts on a fresh page
+    if (this._pluginCodeMayRun && !e?.detail?.redirecting) {
+      window.location.href = '/'
+    }
   }
 
   _handleStorage(e) {
@@ -1206,6 +1291,14 @@ export class GrampsJs extends LitElement {
     ) {
       clearMediaCaches()
       window.location.href = '/'
+      return
+    }
+    // A plugin's code keeps running until the page loads again
+    if (
+      [CONSENT_STORAGE_KEY, 'grampsjs_tree_config'].includes(e?.key) &&
+      this._pluginsOutdated()
+    ) {
+      window.location.reload()
       return
     }
     if (e?.key === 'grampsjs_tree_config') {

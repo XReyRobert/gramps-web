@@ -75,6 +75,24 @@ describe('Heritage editing', () => {
     )
   })
 
+  it('keeps reference citations and notes available when replacing a child in Heritage', () => {
+    const form = embed(document.createElement('grampsjs-form-childref'))
+    form.data = {
+      ref: 'child-1',
+      citation_list: ['citation'],
+      note_list: ['note'],
+    }
+    form.replaceable = true
+    form.willUpdate()
+    const container = document.createElement('div')
+    render(form.renderForm(), container)
+    expect(container.querySelector('#child-select').objectsInitial).toEqual([
+      {handle: 'child-1', object_type: 'person'},
+    ])
+    expect(container.querySelector('#ref-citation-select')).not.toBeNull()
+    expect(container.querySelector('#ref-note-select')).not.toBeNull()
+  })
+
   it('only adds a child to the chosen family and sends the chosen relationship types', async () => {
     const view = embed(new GrampsjsViewPerson())
     view._data = {handle: 'person', gender: 0}

@@ -555,5 +555,22 @@
     "Cover image": "Omslagafbeelding",
     "Merge into…": "Samenvoegen naar…",
     "User \"%s\" will be deleted. Their linked sign-in methods, access tokens and edit history move to the selected user, who keeps their own calendar link if they have one.": "Gebruiker \"%s\" wordt verwijderd. Hun gekoppelde aanmeldingsmethoden, toegangstokens en bewerkingsgeschiedenis worden overgezet naar de geselecteerde gebruiker, die, indien van toepassing, de eigen agendalink behoudt.",
-    "Users merged": "Gebruikers samengevoegd"
+    "Users merged": "Gebruikers samengevoegd",
+    "Show in menu": "Weergeven in menu",
+    "Plugins": "Plug-ins",
+    "Plugins run with your permissions. Load only plugins you trust.": "Plug-ins worden uitgevoerd met uw toestemming. Laad alleen plug-ins die u vertrouwt.",
+    "Remove %s?": "%sb verwijderen?",
+    "It is removed for everyone in this tree.": "Het wordt voor iedereen in deze stamboom verwijderd.",
+    "Conflicts with %s": "Conflicteert met %s",
+    "Withdrawn": "Teruggetrokken",
+    "The information below applies to this child in this family.": "Onderstaande informatie geldt voor dit kind in dit gezin.",
+    "The information below applies to this media object for this person.": "Onderstaande informatie geldt voor dit mediaobject voor deze persoon.",
+    "The information below applies to this media object for this family.": "Onderstaande informatie is van toepassing op dit mediaobject voor dit gezin.",
+    "The information below applies to this media object for this event.": "Onderstaande informatie is van toepassing op dit mediaobject voor deze gebeurtenis.",
+    "The information below applies to this media object for this place.": "Onderstaande informatie is van toepassing op dit mediaobject voor deze plaats.",
+    "The information below applies to this media object for this source.": "Onderstaande informatie geldt voor dit mediaobject voor deze bron.",
+    "The information below applies to this media object for this citation.": "Onderstaande informatie geldt voor dit mediaobject voor dit citaat.",
+    "Send welcome e-mail": "Welkomstmail sturen",
+    "Welcome e-mail sent": "Welkomstmail verstuurd",
+    "All users": "Alle gebruikers"
 }
