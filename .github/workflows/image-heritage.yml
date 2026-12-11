@@ -1,0 +1,67 @@
+name: Publish Gramps Web Heritage
+
+on:
+  push:
+    branches:
+      - gramps-web-heritage-edition
+      - codex/gramps-web-heritage-image
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      IMAGE: ghcr.io/xreyrobert/gramps-web-heritage
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Test and build Heritage
+        run: |
+          npm ci
+          npm test
+          npm run typecheck
+          npm run build
+          python3 -m unittest discover -s deployment/map-lookup
+      - name: Build and verify the amd64 image
+        run: |
+          set -euo pipefail
+          cp Dockerfile Heritage.Containerfile
+          cat >> Heritage.Containerfile <<'EOF'
+          COPY deployment/map-lookup/relay.py /opt/heritage-map/relay.py
+          COPY deployment/map-lookup/config.lideal.js /app/static/config.js
+          EOF
+          ref="$IMAGE:sha-$GITHUB_SHA"
+          docker build --platform linux/amd64 -f Heritage.Containerfile \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$ref" .
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$ref")" = linux/amd64
+          docker run --rm --network none --user 1000:1000 --entrypoint /bin/sh "$ref" -ec '
+            test -x /docker-entrypoint.sh
+            test -s /app/static/index.html
+            grep -q "/lookup" /app/static/config.js
+            test -r /opt/heritage-map/relay.py
+          '
+          docker run --rm -i --network none --user 1000:1000 --entrypoint python3 "$ref" - \
+            < deployment/gedcom-import/test_heritage_import.py
+      - name: Publish the tested image to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          ref="$IMAGE:sha-$GITHUB_SHA"
+          docker push "$ref"
+          docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
