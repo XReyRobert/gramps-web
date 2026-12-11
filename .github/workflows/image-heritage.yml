@@ -52,13 +52,13 @@ jobs:
           '
           docker run --rm -i --network none --user 1000:1000 --entrypoint python3 "$ref" - \
             < deployment/gedcom-import/test_heritage_import.py
-          docker run --rm --network none --user 1000:1000 \
+          docker run --rm -i --network none --user 1000:1000 \
             --env HOME=/tmp/gramps-home --env GRAMPSHOME=/tmp/gramps-home \
             --env GRAMPS_DATABASE_PATH=/tmp/gramps-home/db \
-            --entrypoint python3 "$ref" -c '
-            from gramps_webapi.api.resources.filters import get_rule_map
-            assert "DegreesOfSeparation" in get_rule_map("Person")
-          '
+            --entrypoint python3 "$ref" - <<'PY'
+          from gramps_webapi.api.resources.filters import get_rule_map
+          assert "DegreesOfSeparation" in get_rule_map("Person")
+          PY
       - name: Publish the tested image to GHCR
         env:
           GHCR_TOKEN: ${{ github.token }}
